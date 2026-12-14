@@ -5,13 +5,63 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Flow</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#c5d1d4;font:14px system-ui,sans-serif;color:#f5f7f8}canvas{display:block;width:100%;height:100%;touch-action:none}button{font:inherit;color:inherit;background:#e8eceb;color:#192323;border:0;padding:13px 22px;cursor:pointer;font-weight:650}button:hover{background:white}button:focus-visible{outline:2px solid #f2a84a;outline-offset:4px}#menu{position:absolute;inset:0;display:grid;place-items:center;background:#142122a8}#menu[hidden],#hud[hidden]{display:none}#panel{width:min(390px,90vw);padding:26px;background:#172423e8;border-left:3px solid #efad59}h1{font-size:42px;letter-spacing:.09em;margin:0 0 6px;font-weight:650}p{line-height:1.6;color:#b9c5c4;margin:10px 0 20px}.meta{font-size:12px;letter-spacing:.07em;color:#aebdbc}.controls{display:grid;grid-template-columns:1fr 1fr;gap:9px 14px;margin:20px 0 24px;color:#b9c5c4}.controls b{color:#f5f7f8;font-weight:600}#hud{position:absolute;inset:0;pointer-events:none;text-shadow:0 1px 4px #233330}#crosshair{position:absolute;left:50%;top:50%;width:4px;height:4px;transform:translate(-50%,-50%);border-radius:50%;background:white;box-shadow:0 0 2px #000}#speed{position:absolute;bottom:25px;left:28px;font-size:27px;font-weight:600;font-variant-numeric:tabular-nums}#speed small{font-size:11px;font-weight:400}#status{position:absolute;top:20px;left:28px;font-size:11px;letter-spacing:.12em}#hint{position:absolute;bottom:30px;right:28px;font-size:12px}#error{color:#ffd1a0;margin:12px 0 0;display:none}
+:root{color-scheme:dark;--surface:#191919;--raised:#232323;--text:#f3f3f3;--muted:#a2a2a2;--line:#333;--radius:12px}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#c5d1d4;color:var(--text);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+button{font:inherit;border:0;cursor:pointer}
+button:focus-visible{outline:2px solid #a7c8ff;outline-offset:3px}
+button:disabled{opacity:.45;cursor:not-allowed}
+[hidden]{display:none!important}
+#menu{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-start;padding:clamp(16px,5vw,64px);background:rgba(12,14,15,.24)}
+#panel{width:min(356px,100%);max-height:100%;overflow:auto;padding:24px;background:var(--surface);border-radius:18px;box-shadow:0 12px 40px #0003;scrollbar-width:thin;scrollbar-color:#555 transparent;animation:enter .18s ease-out}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.brand{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
+.wordmark{display:flex;gap:9px;align-items:center;font-size:16px;font-weight:650;letter-spacing:-.035em}
+.wordmark svg{width:22px;height:22px}
+.version{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+h1{font-size:26px;letter-spacing:-.045em;font-weight:620;line-height:1.2;margin:0 0 7px}
+p{color:var(--muted);font-size:13px;line-height:1.55;margin:0}
+.controls{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px 16px;margin:22px 0;padding:19px 0;border-block:1px solid var(--line)}
+.controls span{color:#c8c8c8;font-size:13px}
+.keyset{display:flex;align-items:center;justify-content:flex-end;gap:3px}
+kbd{display:inline-grid;place-items:center;min-width:23px;height:25px;padding:0 6px;background:var(--raised);border-radius:5px;color:#ddd;font-family:inherit;font-size:11px;font-weight:500;white-space:nowrap}
+#start{width:100%;min-height:42px;padding:10px 15px;border-radius:10px;background:#ededed;color:#181818;font-weight:600;display:flex;align-items:center;justify-content:space-between;transition:background .15s,transform .15s}
+#start:hover:not(:disabled){background:#fff}
+#start:active:not(:disabled){transform:scale(.985)}
+#start svg{width:17px;height:17px}
+#error{color:#f3b5a8;margin-top:12px;display:none}
+#hud{position:absolute;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 5px #0009}
+#crosshair{position:absolute;left:50%;top:50%;width:4px;height:4px;border-radius:50%;transform:translate(-50%,-50%);background:#fff;box-shadow:0 0 0 1px #0005}
+#status{position:absolute;top:24px;left:26px;display:flex;align-items:center;gap:9px;font-size:12px;font-weight:550}
+#status span{font-weight:400;opacity:.8}
+#speed{position:absolute;bottom:24px;left:26px;display:flex;align-items:baseline;gap:5px;font-size:32px;line-height:1;font-weight:550;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+#speed small{font-size:12px;font-weight:450;letter-spacing:0;opacity:.85}
+#hint{position:absolute;bottom:26px;right:26px;font-size:12px;opacity:.85}
+@media(max-height:490px){#panel{padding:16px}.brand{margin-bottom:12px}.controls{gap:6px 16px;margin:12px 0;padding:10px 0}kbd{height:21px}}
+@media(max-width:520px){#menu{justify-content:center;padding:14px}#status{top:14px;left:14px}#speed{left:14px;bottom:14px;font-size:26px}#hint{right:14px;bottom:14px;font-size:10px}}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="Flow 3D movement testing course"></canvas>
-<div id="hud" hidden><div id="crosshair"></div><div id="status">FLOW / TEST COURSE 01</div><div id="speed"><span>0.0</span> <small>M/S</small></div><div id="hint">R Reset &nbsp; Esc Pause</div></div>
-<div id="menu"><section id="panel"><div class="meta">ENGINE PROTOTYPE / 0.0.1</div><h1>FLOW</h1><p>Movement laboratory. Explore the course and test the foundations of traversal.</p><div class="controls"><span><b>W A S D</b> Move</span><span><b>Mouse</b> Look</span><span><b>Space</b> Jump</span><span><b>Shift</b> Sprint</span><span><b>R</b> Reset</span><span><b>Esc</b> Pause</span></div><button id="start">Enter course</button><p id="error" role="alert"></p></section></div>
+<div id="hud" hidden><div id="crosshair"></div><div id="status">Flow <span>Training course</span></div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div></div>
+<div id="menu">
+  <section id="panel" aria-labelledby="menuTitle">
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.1</span></div>
+    <h1 id="menuTitle">Training course</h1>
+    <p id="menuDescription">Practice movement and explore the test environment.</p>
+    <div class="controls">
+      <span>Move</span><div class="keyset"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+      <span>Look</span><div class="keyset"><kbd>Mouse</kbd></div>
+      <span>Jump</span><div class="keyset"><kbd>Space</kbd></div>
+      <span>Sprint</span><div class="keyset"><kbd>Shift</kbd></div>
+      <span>Reset</span><div class="keyset"><kbd>R</kbd></div>
+      <span>Pause</span><div class="keyset"><kbd>Esc</kbd></div>
+    </div>
+    <button id="start"><span id="startLabel">Play</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+    <p id="error" role="alert"></p>
+  </section>
+</div>
 <script>
 'use strict';
 const canvas=document.getElementById('view'),menu=document.getElementById('menu'),hud=document.getElementById('hud'),start=document.getElementById('start'),error=document.getElementById('error'),speedLabel=document.querySelector('#speed span');
@@ -100,7 +150,7 @@ function simulate(p, input, boxes, dt) {
 }
 const keys=new Set();let jumpQueued=false,active=false,dragMode=false,dragging=false,accumulator=0;
 function clearInput(){keys.clear();jumpQueued=false;accumulator=0}
-function pause(){active=false;dragging=false;clearInput();menu.hidden=false;hud.hidden=true;start.textContent='Resume course'}
+function pause(){active=false;dragging=false;clearInput();menu.hidden=false;hud.hidden=true;document.getElementById('startLabel').textContent='Resume';document.getElementById('menuTitle').textContent='Paused';document.getElementById('menuDescription').textContent='Return to your training session.'}
 function resume(){active=true;clearInput();menu.hidden=true;hud.hidden=false}
 start.addEventListener('click',async()=>{error.style.display='none';try{if(!canvas.requestPointerLock)throw new Error('Pointer lock unavailable');await canvas.requestPointerLock();}catch(e){dragMode=true;resume()}});
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas){dragMode=false;resume()}else if(!dragMode)pause()});
