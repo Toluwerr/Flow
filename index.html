@@ -67,22 +67,56 @@ const canvas=document.getElementById('view'),menu=document.getElementById('menu'
 const gl=canvas.getContext('webgl',{alpha:false,antialias:true,depth:true});
 function fail(message){error.textContent=message;error.style.display='block';start.disabled=true;throw new Error(message)}
 if(!gl)fail('WebGL is unavailable on this device.');
-const vertexSource='attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;uniform mat4 uViewProjection;varying vec3 vWorld;varying vec3 vColor;void main(){vWorld=aPosition;float light=0.55+0.45*max(dot(normalize(aNormal),normalize(vec3(-0.5,0.9,0.35))),0.0);vColor=aColor*light;gl_Position=uViewProjection*vec4(aPosition,1.0);}';
-const fragmentSource='precision mediump float;varying vec3 vWorld;varying vec3 vColor;uniform vec3 uEye;uniform vec3 uFog;void main(){float fog=smoothstep(36.0,115.0,length(vWorld-uEye));gl_FragColor=vec4(mix(vColor,uFog,fog),1.0);}';
+const derivatives=!!gl.getExtension('OES_standard_derivatives');
+const vertexSource='attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGrid;uniform mat4 uViewProjection;varying vec3 vWorld;varying vec3 vColor;varying float vGrid;void main(){vWorld=aPosition;vGrid=aGrid;float light=0.55+0.45*max(dot(normalize(aNormal),normalize(vec3(-0.5,0.9,0.35))),0.0);vColor=aColor*light;gl_Position=uViewProjection*vec4(aPosition,1.0);}';
+const fragmentSource=(derivatives?'#extension GL_OES_standard_derivatives : enable\n#define FILTER_GRID\n':'')+
+'#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+
+'varying vec3 vWorld;varying vec3 vColor;varying float vGrid;uniform vec3 uEye;uniform vec3 uFog;void main(){vec3 color=vColor;float distanceToEye=length(vWorld-uEye);\n#ifdef FILTER_GRID\nvec2 d=abs(fract(vWorld.xz/4.0+0.5)-0.5)*4.0;vec2 w=clamp(fwidth(vWorld.xz),vec2(0.001),vec2(8.0));vec2 coverage=clamp((min(d+w*0.5,vec2(0.025))-max(d-w*0.5,vec2(-0.025)))/w,0.0,1.0);float line=max(coverage.x,coverage.y)*(1.0-smoothstep(16.0,42.0,distanceToEye));color=mix(color,color*0.83,line*vGrid);\n#endif\nfloat fog=smoothstep(36.0,115.0,distanceToEye);gl_FragColor=vec4(mix(color,uFog,fog),1.0);}';
 function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(s));return s}
 const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vertexSource));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragmentSource));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))fail(gl.getProgramInfoLog(program));gl.useProgram(program);
-const locations={position:gl.getAttribLocation(program,'aPosition'),normal:gl.getAttribLocation(program,'aNormal'),color:gl.getAttribLocation(program,'aColor'),view:gl.getUniformLocation(program,'uViewProjection'),eye:gl.getUniformLocation(program,'uEye'),fog:gl.getUniformLocation(program,'uFog')};
-const boxes=[],vertices=[];
-function box(x,y,z,w,h,d,color,solid=true){
-  if(solid)boxes.push({x,y,z,w,h,d});
-  const p=[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],[x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]];
-  const faces=[[[0,3,2,1],[0,0,-1]],[[4,5,6,7],[0,0,1]],[[0,4,7,3],[-1,0,0]],[[1,2,6,5],[1,0,0]],[[3,7,6,2],[0,1,0]],[[0,1,5,4],[0,-1,0]]];
-  for(const [ids,n] of faces)for(const i of [0,1,2,0,2,3])vertices.push(...p[ids[i]],...n,...color);
+const locations={position:gl.getAttribLocation(program,'aPosition'),normal:gl.getAttribLocation(program,'aNormal'),color:gl.getAttribLocation(program,'aColor'),grid:gl.getAttribLocation(program,'aGrid'),view:gl.getUniformLocation(program,'uViewProjection'),eye:gl.getUniformLocation(program,'uEye'),fog:gl.getUniformLocation(program,'uFog')};
+const boxes=[],shapes=[];
+function box(x,y,z,w,h,d,color,solid=true,grid=false){
+  const shape={x,y,z,w,h,d,color,solid,grid};
+  shapes.push(shape);if(solid)boxes.push(shape);
+}
+function buildMesh(shapes){
+  const vertices=[],eps=1e-7;
+  const lo=(b,i)=>[b.x,b.y,b.z][i], hi=(b,i)=>[b.x+b.w,b.y+b.h,b.z+b.d][i];
+  function subtract(rect,cut){
+    const [a,b,c,d]=rect,[e,f,g,j]=cut;
+    const x=Math.max(a,e),y=Math.max(b,f),X=Math.min(c,g),Y=Math.min(d,j);
+    if(X-x<=eps||Y-y<=eps)return [rect];
+    return [[a,b,x,d],[X,b,c,d],[x,b,X,y],[x,Y,X,d]].filter(q=>q[2]-q[0]>eps&&q[3]-q[1]>eps);
+  }
+  for(let index=0;index<shapes.length;index++){
+    const b=shapes[index],{x,y,z,w,h,d}=b;
+    const p=[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],[x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]];
+    const faces=[[[0,3,2,1],[0,0,-1]],[[4,5,6,7],[0,0,1]],[[0,4,7,3],[-1,0,0]],[[1,2,6,5],[1,0,0]],[[3,7,6,2],[0,1,0]],[[0,1,5,4],[0,-1,0]]];
+    for(const [ids,n] of faces){
+      const start=p[ids[0]],du=p[ids[1]].map((v,i)=>v-start[i]),dv=p[ids[3]].map((v,i)=>v-start[i]);
+      const axis=n.findIndex(v=>v!==0),u=du.findIndex(v=>v!==0),v=dv.findIndex(v=>v!==0),plane=start[axis],sign=n[axis];
+      let rects=[[0,0,1,1]];
+      if(b.solid)for(let j=0;j<shapes.length&&rects.length;j++){
+        const c=shapes[j];if(j===index||!c.solid)continue;
+        const min=lo(c,axis),max=hi(c,axis);
+        const exterior=sign>0?min<=plane+eps&&max>plane+eps:max>=plane-eps&&min<plane-eps;
+        const coincident=j>index&&(sign>0?Math.abs(max-plane)<=eps&&min<plane-eps:Math.abs(min-plane)<=eps&&max>plane+eps);
+        if(!exterior&&!coincident)continue;
+        const U=[(lo(c,u)-start[u])/du[u],(hi(c,u)-start[u])/du[u]].sort((a,b)=>a-b);
+        const V=[(lo(c,v)-start[v])/dv[v],(hi(c,v)-start[v])/dv[v]].sort((a,b)=>a-b);
+        rects=rects.flatMap(rect=>subtract(rect,[U[0],V[0],U[1],V[1]]));
+      }
+      const grid=b.grid&&n[1]===1?1:0;
+      for(const [s,t,S,T] of rects)for(const [U,V] of [[s,t],[S,t],[S,T],[s,t],[S,T],[s,T]]){
+        vertices.push(...start.map((q,i)=>q+du[i]*U+dv[i]*V),...n,...b.color,grid);
+      }
+    }
+  }
+  return vertices;
 }
 const stone=[.68,.73,.72],dark=[.34,.42,.43],accent=[.92,.57,.23],floorColor=[.49,.56,.55],white=[.83,.85,.80];
-box(-50,-1,-65,100,1,110,floorColor);
-for(let x=-48;x<=48;x+=4)box(x,.002,-62,.025,.006,104,[.41,.48,.48],false);
-for(let z=-60;z<=42;z+=4)box(-48,.002,z,96,.006,.025,[.41,.48,.48],false);
+box(-50,-1,-65,100,1,110,floorColor,true,true);
 box(-18,0,-7,5,5,18,stone);box(13,0,-13,6,7,23,stone);
 box(-5,0,-9,10,.65,4,white);box(-5,0,-17,10,1.3,5,stone);box(-4,0,-25,8,2.0,5,white);
 box(-4,0,-34,8,2.7,6,stone);box(-4,0,-43,8,3.35,6,white);
@@ -95,10 +129,11 @@ box(-7,0,4,.35,1.05,4,accent);box(6.65,0,4,.35,1.05,4,accent);
 box(-7,.012,7,14,.015,.10,white,false);
 box(-.05,.012,0,.10,.015,5,accent,false);
 for(let i=0;i<6;i++)box(-12+i*1.25,0,18,1.25,.28+i*.28,3,white);
-box(4,0,-1,.45,1.6,4,dark);box(8,0,-1,.45,1.6,4,dark);
-box(4,1.2,-1,4.45,.4,4,stone);box(4,1.2,2.98,4.45,.11,.035,accent,false);
+box(4,0,-1,.45,1.2,4,dark);box(8,0,-1,.45,1.2,4,dark);
+box(4,1.2,-1,4.45,.4,4,stone);box(4,1.2,3.012,4.45,.11,.02,accent,false);
+const vertices=buildMesh(shapes);
 const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
-for(const [location,offset] of [[locations.position,0],[locations.normal,12],[locations.color,24]]){gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,3,gl.FLOAT,false,36,offset)}
+for(const [location,offset,size] of [[locations.position,0,3],[locations.normal,12,3],[locations.color,24,3],[locations.grid,36,1]]){if(location<0)continue;gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,gl.FLOAT,false,40,offset)}
 gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
 const fog=[.76,.82,.83];gl.clearColor(...fog,1);gl.uniform3fv(locations.fog,fog);
 const player={x:0,y:0,z:10,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,coyote:0,buffer:0,crouched:false,crouchHeld:false,slideTime:0};
@@ -232,7 +267,7 @@ function render(elapsed){resize();const alpha=active?Math.min(1,accumulator/fixe
   const eyeX=mix(previousPose.x,player.x),eyeZ=mix(previousPose.z,player.z),feet=mix(previousPose.y,player.y);
   let eyeY=feet+eyeHeight+stepOffset*alpha;
   for(const b of boxes){if(eyeX>b.x-.10&&eyeX<b.x+b.w+.10&&eyeZ>b.z-.10&&eyeZ<b.z+b.d+.10&&b.y>feet+.5&&b.y<feet+1.85)eyeY=Math.min(eyeY,b.y-.10)}
-  const eye=[eyeX,eyeY,eyeZ];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.055,150),camera(...eye,player.yaw,player.pitch));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.drawArrays(gl.TRIANGLES,0,vertices.length/9)}
+  const eye=[eyeX,eyeY,eyeZ];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.12,135),camera(...eye,player.yaw,player.pitch));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.drawArrays(gl.TRIANGLES,0,vertices.length/10)}
 let previous=performance.now(),lastHud=0;const fixed=1/120;
 function frame(now){const elapsed=Math.min(.1,(now-previous)/1000);previous=now;if(active){accumulator+=elapsed;while(accumulator>=fixed){step(fixed);accumulator-=fixed}if(now-lastHud>100){speedLabel.textContent=Math.hypot(player.vx,player.vz).toFixed(1);document.getElementById('hint').textContent=dragMode?'Drag to look / R Reset / Esc Pause':'R Reset / Esc Pause';lastHud=now}}render(elapsed);requestAnimationFrame(frame)}
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();error.textContent='Graphics context lost. Reload to restart.';error.style.display='block';start.disabled=true});
