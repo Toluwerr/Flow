@@ -46,13 +46,14 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.2</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.3</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div class="controls">
       <span>Move</span><div class="keyset"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
       <span>Look</span><div class="keyset"><kbd>Mouse</kbd></div>
       <span>Jump</span><div class="keyset"><kbd>Space</kbd></div>
       <span>Sprint</span><div class="keyset"><kbd>Shift</kbd></div>
+      <span>Crouch / slide</span><div class="keyset"><kbd>Ctrl</kbd></div>
       <span>Reset</span><div class="keyset"><kbd>R</kbd></div>
       <span>Pause</span><div class="keyset"><kbd>Esc</kbd></div>
     </div>
@@ -94,17 +95,30 @@ box(-7,0,4,.35,1.05,4,accent);box(6.65,0,4,.35,1.05,4,accent);
 box(-7,.012,7,14,.015,.10,white,false);
 box(-.05,.012,0,.10,.015,5,accent,false);
 for(let i=0;i<6;i++)box(-12+i*1.25,0,18,1.25,.28+i*.28,3,white);
+box(4,0,-1,.45,1.6,4,dark);box(8,0,-1,.45,1.6,4,dark);
+box(4,1.2,-1,4.45,.4,4,stone);box(4,1.2,2.98,4.45,.11,.035,accent,false);
 const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
 for(const [location,offset] of [[locations.position,0],[locations.normal,12],[locations.color,24]]){gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,3,gl.FLOAT,false,36,offset)}
 gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
 const fog=[.76,.82,.83];gl.clearColor(...fog,1);gl.uniform3fv(locations.fog,fog);
-const player={x:0,y:0,z:10,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,coyote:0,buffer:0};
-const previousPose={x:player.x,y:player.y,z:player.z};let stepOffset=0;
-function reset(){Object.assign(player,{x:0,y:0,z:10,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,coyote:0,buffer:0});Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});stepOffset=0;jumpQueued=false}
+const player={x:0,y:0,z:10,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,coyote:0,buffer:0,crouched:false,crouchHeld:false,slideTime:0};
+const previousPose={x:player.x,y:player.y,z:player.z};let stepOffset=0,eyeHeight=1.62;
+function reset(){Object.assign(player,{x:0,y:0,z:10,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,coyote:0,buffer:0,crouched:false,crouchHeld:false,slideTime:0});Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});stepOffset=0;eyeHeight=1.62;jumpQueued=false}
 function simulate(p,input,boxes,dt){
-  const radius=.34,height=1.78,eps=1e-6,maxStep=.38;
+  const radius=.34,standingHeight=1.78,crouchHeight=1.05,eps=1e-6;
+  let height=standingHeight;
   const overlap=(a,b,c,d)=>a<d-eps&&b>c+eps;
   const horizontal=(b,x=p.x,z=p.z)=>overlap(x-radius,x+radius,b.x,b.x+b.w)&&overlap(z-radius,z+radius,b.z,b.z+b.d);
+  const canStand=()=>!boxes.some(b=>horizontal(b)&&overlap(p.y,p.y+standingHeight,b.y,b.y+b.h));
+  const held=!!input.crouch,pressed=held&&!p.crouchHeld;
+  p.crouchHeld=held;
+  p.slideTime=Math.max(0,(p.slideTime||0)-dt);
+  const initialSpeed=Math.hypot(p.vx,p.vz);
+  if(pressed&&p.grounded&&!p.crouched&&initialSpeed>=6.5)p.slideTime=1.15;
+  if(!held||!p.grounded||initialSpeed<3.5)p.slideTime=0;
+  p.crouched=held||!canStand();
+  height=p.crouched?crouchHeight:standingHeight;
+  const maxStep=p.slideTime>0?.12:p.crouched?.24:.38;
   const vertical=(b,y=p.y)=>overlap(y,y+height,b.y,b.y+b.h);
   const clear=(x,y,z)=>!boxes.some(b=>horizontal(b,x,z)&&vertical(b,y));
   const sweep=(axis,amount,y)=>{
@@ -121,11 +135,20 @@ function simulate(p,input,boxes,dt){
     return {distance,blocker};
   };
   const moving=!!(input.x||input.z),mag=Math.hypot(input.x,input.z)||1;
-  const x=input.x/mag,z=input.z/mag,limit=input.sprint?10:7;
+  const x=input.x/mag,z=input.z/mag,limit=p.crouched?3.1:input.sprint?10:7;
   const wx=x*Math.cos(p.yaw)-z*Math.sin(p.yaw),wz=-x*Math.sin(p.yaw)-z*Math.cos(p.yaw);
   if(p.grounded)p.coyote=.09;else p.coyote=Math.max(0,p.coyote-dt);
-  p.buffer=input.jump?.12:Math.max(0,p.buffer-dt);
-  if(p.grounded){
+  p.buffer=p.crouched?0:input.jump?.12:Math.max(0,p.buffer-dt);
+  if(p.slideTime>0){
+    const speed=Math.hypot(p.vx,p.vz);
+    if(moving&&speed>0){
+      const sideX=wx-p.vx/speed*(wx*p.vx/speed+wz*p.vz/speed);
+      const sideZ=wz-p.vz/speed*(wx*p.vx/speed+wz*p.vz/speed);
+      p.vx+=sideX*3*dt;p.vz+=sideZ*3*dt;
+    }
+    const steered=Math.hypot(p.vx,p.vz),next=Math.max(0,speed-4.2*dt);
+    if(steered>0){p.vx*=next/steered;p.vz*=next/steered}
+  }else if(p.grounded){
     const dx=wx*limit-p.vx,dz=wz*limit-p.vz,delta=Math.hypot(dx,dz);
     const factor=delta?Math.min(1,(moving?40:48)*dt/delta):0;
     p.vx+=dx*factor;p.vz+=dz*factor;
@@ -136,7 +159,7 @@ function simulate(p,input,boxes,dt){
     const speed=Math.hypot(p.vx,p.vz);
     if(speed>18){p.vx*=18/speed;p.vz*=18/speed}
   }
-  if(p.buffer>0&&p.coyote>0){p.vy=8.1;p.grounded=false;p.coyote=0;p.buffer=0}
+  if(!p.crouched&&p.buffer>0&&p.coyote>0){p.vy=8.1;p.grounded=false;p.coyote=0;p.buffer=0}
   const canStep=p.grounded&&p.vy<=0,initialY=p.y;
   p.vy=Math.max(-36,p.vy-22*dt);
   let lift=0;
@@ -176,6 +199,7 @@ function simulate(p,input,boxes,dt){
     p.grounded=false;p.y=contact===null?targetY:contact;
     if(contact!==null)p.vy=0;
   }
+  if(!p.grounded||Math.hypot(p.vx,p.vz)<3.5)p.slideTime=0;
   return lift;
 }
 const keys=new Set();let jumpQueued=false,active=false,dragMode=false,dragging=false,accumulator=0;
@@ -187,12 +211,12 @@ document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElemen
 document.addEventListener('pointerlockerror',()=>{dragMode=true;resume()});
 window.addEventListener('blur',()=>{if(document.pointerLockElement===canvas)document.exitPointerLock();pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
-document.addEventListener('keydown',e=>{if(!active)return;if(['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','KeyR','Escape'].includes(e.code))e.preventDefault();if(e.code==='Escape'){if(document.pointerLockElement===canvas)document.exitPointerLock();pause();return}if(e.code==='KeyR'&&!e.repeat)reset();if(e.code==='Space'&&!e.repeat)jumpQueued=true;keys.add(e.code)});
+document.addEventListener('keydown',e=>{if(!active)return;if(['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','ControlLeft','ControlRight','KeyR','Escape'].includes(e.code))e.preventDefault();if(e.code==='Escape'){if(document.pointerLockElement===canvas)document.exitPointerLock();pause();return}if(e.code==='KeyR'&&!e.repeat)reset();if(e.code==='Space'&&!e.repeat)jumpQueued=true;keys.add(e.code)});
 document.addEventListener('keyup',e=>keys.delete(e.code));
 canvas.addEventListener('pointerdown',e=>{if(active&&dragMode){dragging=true;canvas.setPointerCapture(e.pointerId)}});
 canvas.addEventListener('pointerup',()=>dragging=false);canvas.addEventListener('pointercancel',()=>dragging=false);
 document.addEventListener('mousemove',e=>{if(!active||(!dragging&&document.pointerLockElement!==canvas))return;player.yaw-=e.movementX*.0022;player.pitch=Math.max(-1.52,Math.min(1.52,player.pitch-e.movementY*.0022))});
-function step(dt){Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});const input={x:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),z:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),jump:jumpQueued};jumpQueued=false;stepOffset-=simulate(player,input,boxes,dt);if(player.y<-15||Math.abs(player.x)>65||Math.abs(player.z)>80)reset()}
+function step(dt){Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});const input={x:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),z:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),crouch:keys.has('ControlLeft')||keys.has('ControlRight'),jump:jumpQueued};jumpQueued=false;stepOffset-=simulate(player,input,boxes,dt);if(player.y<-15||Math.abs(player.x)>65||Math.abs(player.z)>80)reset()}
 function multiply(a,b){const out=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)out[c*4+r]+=a[k*4+r]*b[c*4+k];return out}
 function perspective(fov,aspect,near,far){const f=1/Math.tan(fov/2);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)/(near-far),-1,0,0,2*far*near/(near-far),0])}
 function camera(x,y,z,yaw,pitch){
@@ -202,7 +226,13 @@ function camera(x,y,z,yaw,pitch){
   return new Float32Array([r[0],u[0],b[0],0,r[1],u[1],b[1],0,r[2],u[2],b[2],0,dot(r),dot(u),dot(b),1]);
 }
 function resize(){const scale=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.round(canvas.clientWidth*scale)),h=Math.max(1,Math.round(canvas.clientHeight*scale));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}}
-function render(elapsed){resize();const alpha=active?Math.min(1,accumulator/fixed):1;const mix=(a,b)=>a+(b-a)*alpha;stepOffset*=Math.exp(-18*elapsed);const eye=[mix(previousPose.x,player.x),mix(previousPose.y,player.y)+1.62+stepOffset*alpha,mix(previousPose.z,player.z)];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.055,150),camera(...eye,player.yaw,player.pitch));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.drawArrays(gl.TRIANGLES,0,vertices.length/9)}
+function render(elapsed){resize();const alpha=active?Math.min(1,accumulator/fixed):1;const mix=(a,b)=>a+(b-a)*alpha;stepOffset*=Math.exp(-18*elapsed);
+  const targetEye=player.crouched?.9:1.62;
+  eyeHeight+=(targetEye-eyeHeight)*(1-Math.exp(-18*elapsed));
+  const eyeX=mix(previousPose.x,player.x),eyeZ=mix(previousPose.z,player.z),feet=mix(previousPose.y,player.y);
+  let eyeY=feet+eyeHeight+stepOffset*alpha;
+  for(const b of boxes){if(eyeX>b.x-.10&&eyeX<b.x+b.w+.10&&eyeZ>b.z-.10&&eyeZ<b.z+b.d+.10&&b.y>feet+.5&&b.y<feet+1.85)eyeY=Math.min(eyeY,b.y-.10)}
+  const eye=[eyeX,eyeY,eyeZ];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.055,150),camera(...eye,player.yaw,player.pitch));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.drawArrays(gl.TRIANGLES,0,vertices.length/9)}
 let previous=performance.now(),lastHud=0;const fixed=1/120;
 function frame(now){const elapsed=Math.min(.1,(now-previous)/1000);previous=now;if(active){accumulator+=elapsed;while(accumulator>=fixed){step(fixed);accumulator-=fixed}if(now-lastHud>100){speedLabel.textContent=Math.hypot(player.vx,player.vz).toFixed(1);document.getElementById('hint').textContent=dragMode?'Drag to look / R Reset / Esc Pause':'R Reset / Esc Pause';lastHud=now}}render(elapsed);requestAnimationFrame(frame)}
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();error.textContent='Graphics context lost. Reload to restart.';error.style.display='block';start.disabled=true});
