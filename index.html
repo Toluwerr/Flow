@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div><div id="raceInfo" hidden></div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.7</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.8</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div id="modeSelect" aria-label="Game mode"><button id="parkMode" aria-pressed="true">Parkour</button><button id="driveMode" aria-pressed="false">Racing</button></div>
     <div class="controls" id="parkControls">
@@ -1199,7 +1199,7 @@ function simulate(p,input,boxes,dt){
 
 const driveSpawn={x:-96,z:54,yaw:-Math.PI/2};
 const gates=[{x:117,z:54},{x:117,z:-76},{x:-119,z:-76},{x:-119,z:54},{x:-100,z:54}];
-function newCar(){return {...driveSpawn,vx:0,vz:0,steer:0,yawRate:0,wheel:0,accel:0,look:0,pitch:-.04,lapTime:0,best:0,laps:0,gate:0}}
+function newCar(){return {...driveSpawn,vx:0,vz:0,steer:0,yawRate:0,wheel:0,accel:0,lateral:0,gear:1,rpm:850,shift:0,bodyRoll:0,bodyPitch:0,look:0,pitch:-.04,lapTime:0,best:0,laps:0,gate:0}}
 const car=newCar(),previousCar={...car};
 let gameMode='parkour',driveRoll=0,drivePitch=0;
 function carCollision(x,z,yaw,colliders){
@@ -1214,30 +1214,64 @@ function carCollision(x,z,yaw,colliders){
   }
   return false;
 }
+const vehicleSpec={mass:1390,inertia:2350,wheelbase:2.58,front:1.19,rear:1.39,cgHeight:.49,wheelRadius:.33,finalDrive:3.73,ratios:[3.30,2.10,1.48,1.10,.86,.70]};
+function roadGrip(x,z){
+  const ring=(x>=-126&&x<=124&&((z>=47&&z<=61)||(z>=-83&&z<=-69)))||(z>=-69&&z<=47&&((x>=-126&&x<=-112)||(x>=110&&x<=124)));
+  return ring?1.04:.82;
+}
 function driveStep(c,input,dt,query,limits){
+  const m=vehicleSpec,g=9.81,clamp=avClamp;
   const f=[-Math.sin(c.yaw),-Math.cos(c.yaw)],r=[Math.cos(c.yaw),-Math.sin(c.yaw)];
-  let u=c.vx*f[0]+c.vz*f[1],v=c.vx*r[0]+c.vz*r[1],oldU=u;
-  const steerTarget=input.steer*.48/(1+Math.abs(u)*.055);
-  c.steer+=(steerTarget-c.steer)*(1-Math.exp(-9*dt));
-  let force=input.throttle>0?(u<-.6?9:7.1):input.throttle<0?(u>.6?-10.5:-3):0;
-  if(input.handbrake)force-=Math.sign(u)*Math.min(Math.abs(u)/dt,7.5);
-  force-=.016*u*Math.abs(u)+.18*u;u=avClamp(u+force*dt,-8,30);
-  if(!input.throttle&&Math.abs(u)<.05)u=0;
-  const target=-u*Math.tan(c.steer)/2.58;
-  c.yawRate+=(target-c.yawRate)*(1-Math.exp(-(input.handbrake?3:9)*dt));
-  const yaw=c.yaw+c.yawRate*dt;
-  v=(v+u*c.yawRate*dt)*Math.exp(-(input.handbrake?2:9.5)*dt);
-  c.vx=-Math.sin(yaw)*u+Math.cos(yaw)*v;c.vz=-Math.cos(yaw)*u-Math.sin(yaw)*v;
+  let u=c.vx*f[0]+c.vz*f[1],v=c.vx*r[0]+c.vz*r[1],omega=-c.yawRate;
+  const speed=Math.hypot(u,v),mu=roadGrip(c.x,c.z);
+  const steerTarget=input.steer*Math.min(.54,Math.atan(m.wheelbase*mu*g/Math.max(4,u*u))+.035);
+  c.steer+=(steerTarget-c.steer)*(1-Math.exp(-8*dt));
+  c.shift=Math.max(0,c.shift-dt);
+  const ratio=m.ratios[c.gear-1];
+  const rpm=Math.max(850,Math.abs(u)/m.wheelRadius*ratio*m.finalDrive*60/(Math.PI*2));
+  if(c.shift===0&&u>0&&rpm>6350&&c.gear<m.ratios.length){c.gear++;c.shift=.18}
+  else if(c.shift===0&&rpm<2350&&c.gear>1){c.gear--;c.shift=.14}
+  c.rpm+=(clamp(Math.abs(u)/m.wheelRadius*m.ratios[c.gear-1]*m.finalDrive*60/(Math.PI*2),850,6800)-c.rpm)*(1-Math.exp(-12*dt));
+  const torque=245+90*Math.exp(-Math.pow((c.rpm-4000)/2300,2));
+  let fx=0;
+  if(input.throttle>0)fx=u<-.45?m.mass*7.5:torque*m.ratios[c.gear-1]*m.finalDrive*.88/m.wheelRadius*(c.shift>0?.18:1);
+  else if(input.throttle<0)fx=u>.45?-m.mass*9.1:-m.mass*2.65;
+  if(input.handbrake&&Math.abs(u)>.1)fx-=Math.sign(u)*Math.min(m.mass*Math.abs(u)/dt,4600);
+  const resistance=0.41*u*Math.abs(u)+Math.sign(u)*Math.min(145,Math.abs(u)*m.mass/dt);
+  const frontLoad=clamp((m.mass*g*m.rear-m.mass*c.accel*m.cgHeight)/m.wheelbase,m.mass*g*.25,m.mass*g*.78);
+  const rearLoad=m.mass*g-frontLoad;
+  let frontX=fx<0&&u>0?fx*.65:fx>0&&u<0?fx*.65:fx*.28,rearX=fx-frontX;
+  const rearGrip=mu*(input.handbrake?.39:1);
+  frontX=clamp(frontX,-mu*frontLoad,mu*frontLoad);
+  rearX=clamp(rearX,-rearGrip*rearLoad,rearGrip*rearLoad);
+  const slipF=Math.atan2(v+m.front*omega,Math.max(2.5,Math.abs(u)))-c.steer*Math.sign(u||1);
+  const slipR=Math.atan2(v-m.rear*omega,Math.max(2.5,Math.abs(u)));
+  const capF=Math.sqrt(Math.max(0,(mu*frontLoad)**2-frontX**2)),capR=Math.sqrt(Math.max(0,(rearGrip*rearLoad)**2-rearX**2));
+  const fyF=clamp(-69000*slipF,-capF,capF),fyR=clamp(-76000*slipR,-capR,capR);
+  const ax=(frontX+rearX-resistance)/m.mass,ay=(fyF+fyR)/m.mass;
+  const low=1-clamp((Math.abs(u)-2)/5,0,1);
+  const targetOmega=u*Math.tan(c.steer)/m.wheelbase;
+  const dynamicOmega=omega+(m.front*fyF-m.rear*fyR)/m.inertia*dt;
+  omega=clamp(dynamicOmega*(1-low)+(omega+(targetOmega-omega)*(1-Math.exp(-14*dt)))*low,-2.5,2.5);
+  let vx=c.vx+(f[0]*ax+r[0]*ay*(1-low))*dt,vz=c.vz+(f[1]*ax+r[1]*ay*(1-low))*dt;
+  const yaw=c.yaw-omega*dt,nf=[-Math.sin(yaw),-Math.cos(yaw)],nr=[Math.cos(yaw),-Math.sin(yaw)];
+  u=clamp(vx*nf[0]+vz*nf[1],-8,43);
+  v=(vx*nr[0]+vz*nr[1])*Math.exp(-(low*10+.10)*dt);
+  if(!input.throttle&&Math.abs(u)<.06&&Math.abs(v)<.08){u=0;v=0}
+  c.vx=nf[0]*u+nr[0]*v;c.vz=nf[1]*u+nr[1]*v;c.yawRate=-omega;
   const hit=(x,z,yaw)=>x<limits.minX+2.3||x>limits.maxX-2.3||z<limits.minZ+2.3||z>limits.maxZ-2.3||carCollision(x,z,yaw,query(x,z,5));
   const x=c.x+c.vx*dt,z=c.z+c.vz*dt;
   if(!hit(x,z,yaw)){c.x=x;c.z=z;c.yaw=yaw}
   else{
-    if(!hit(x,c.z,c.yaw))c.x=x;else c.vx*=-.12;
-    if(!hit(c.x,z,c.yaw))c.z=z;else c.vz*=-.12;
-    c.yawRate*=.3;
+    if(!hit(x,c.z,c.yaw))c.x=x;else c.vx*=-.10;
+    if(!hit(c.x,z,c.yaw))c.z=z;else c.vz*=-.10;
+    c.yawRate*=.25;
   }
-  c.accel+=(avClamp((u-oldU)/dt,-12,8)-c.accel)*(1-Math.exp(-6*dt));
-  c.wheel=(c.wheel+u*dt/.33)%(Math.PI*2);
+  const k=1-Math.exp(-7*dt);
+  c.accel+=(ax-c.accel)*k;c.lateral+=(ay-c.lateral)*k;
+  c.bodyRoll+=(clamp(-ay*.009,-.075,.075)-c.bodyRoll)*k;
+  c.bodyPitch+=(clamp(ax*.006,-.06,.06)-c.bodyPitch)*k;
+  c.wheel=(c.wheel+u*dt/m.wheelRadius)%(Math.PI*2);
   c.lapTime+=dt;
   const gate=gates[c.gate];
   if(Math.hypot(c.x-gate.x,c.z-gate.z)<10){
@@ -1258,17 +1292,36 @@ function carInput(){return {throttle:Number(keys.has('KeyW'))-Number(keys.has('K
 function makeVehicleMesh(){
   const v=[],parts=[],paint=[.30,.39,.44],dark=[.13,.16,.17],rubber=[.10,.11,.11],metal=[.47,.49,.50],seat=[.20,.22,.23],trim=[.66,.68,.65];
   const box=(x,y,z,w,h,d,color)=>parts.push({x,y,z,w,h,d,color,solid:false,grid:false});
+  const leather=[.105,.12,.13],stitch=[.35,.38,.38],screen=[.045,.075,.085];
   const tri=(out,a,b,c,col,mat=11)=>{const n=avUnit(avCross(avSub(b,a),avSub(c,a)));for(const p of [a,b,c])out.push(...p,...n,...col,mat)};
   function hull(rings){
     const points=rings.map(([z,w,b,t])=>[[-w*.86,b,z],[w*.86,b,z],[w,b+.13,z],[w,t-.08,z],[w*.82,t,z],[-w*.82,t,z],[-w,t-.08,z],[-w,b+.13,z]]);
     for(let i=0;i<points.length-1;i++)for(let j=0;j<8;j++){const k=(j+1)%8,A=points[i][j],B=points[i][k],C=points[i+1][j],D=points[i+1][k];tri(v,A,B,D,paint,5);tri(v,A,D,C,paint,5)}
     for(const i of [0,points.length-1]){const p=points[i],c=[0,(p[0][1]+p[4][1])/2,p[0][2]];for(let j=0;j<8;j++)i===0?tri(v,c,p[(j+1)%8],p[j],paint,5):tri(v,c,p[j],p[(j+1)%8],paint,5)}
   }
-  hull([[-2.07,.78,.30,.67],[-1.68,.91,.25,.79],[-.92,.93,.27,.76],[.55,.93,.28,.74],[1.57,.91,.27,.68],[2.06,.78,.33,.57]]);
+  hull([[-2.10,.72,.34,.61],[-2.03,.82,.28,.69],[-1.78,.90,.25,.76],[-1.36,.94,.24,.82],[-.94,.93,.27,.78],[-.35,.92,.28,.75],[.56,.93,.28,.75],[1.15,.95,.25,.72],[1.62,.91,.26,.67],[1.98,.83,.30,.60],[2.10,.72,.36,.53]]);
   box(-.79,.76,-.79,1.58,.075,1.30,dark);box(-.83,.78,-.78,.12,.31,1.38,paint);box(.71,.78,-.78,.12,.31,1.38,paint);
   box(-.76,.81,.52,1.52,.22,.43,dark);box(-.73,1.03,.56,1.46,.065,.35,seat);box(-.66,.92,.43,1.32,.08,.10,trim);
+  function dashStrip(x0,x1,y0,y1,z0,z1,col){
+    const a=[x0,y0,z0],b=[x1,y0,z0],c=[x1,y1,z1],d=[x0,y1,z1];
+    tri(v,a,c,b,col);tri(v,a,d,c,col);
+  }
+  for(let i=0;i<16;i++){
+    const l=-.73+i*.09125,r=l+.09125,center=(l+r)/2;
+    const curve=.035*Math.cos(center*2.2);
+    dashStrip(l,r,1.08+curve,1.005+curve,.92,.48,leather);
+  }
+  box(-.65,1.002,.445,1.30,.020,.026,stitch);
+  box(.04,.97,.43,.33,.145,.06,screen);
+  for(let i=0;i<4;i++)box(.07+i*.075,.995,.417,.052,.009,.013,[.24,.43,.46]);
+  for(const x of [-.70,.48]){
+    box(x,.965,.395,.18,.075,.05,dark);
+    for(let j=0;j<4;j++)box(x+.012,.976+j*.014,.384,.156,.005,.013,trim);
+  }
   for(const x of [-.39,.39]){
-    box(x-.23,.80,-.63,.46,.12,.55,seat);box(x-.23,.92,-.68,.46,.42,.14,seat);box(x-.15,1.34,-.68,.30,.14,.13,seat);
+    box(x-.23,.80,-.63,.46,.12,.55,seat);box(x-.23,.92,-.68,.46,.42,.14,leather);box(x-.15,1.34,-.68,.30,.14,.13,seat);
+    for(const side of [-1,1]){box(x+side*.19-.035,.92,-.56,.07,.37,.07,seat);box(x+side*.19-.04,.92,-.51,.08,.065,.43,seat)}
+    for(let i=0;i<5;i++)box(x-.155,.96+i*.067,-.525,.31,.004,.012,stitch);
   }
   function beam(a,b,w,d,col){
     const t=avUnit(avSub(b,a)),u=avUnit(avCross(t,Math.abs(t[1])>.95?[1,0,0]:[0,1,0])),q=avCross(t,u);
@@ -1283,11 +1336,17 @@ function makeVehicleMesh(){
     box(side*.94-.08,1.04,.40,.16,.07,.22,dark);box(side*.64-.14,.51,1.96,.28,.10,.10,[.83,.85,.78]);box(side*.65-.13,.54,-2.075,.26,.10,.065,[.65,.15,.12]);
   }
   box(-.65,1.52,-.55,1.30,.07,.79,paint);
-  box(-.59,1.05,.57,.42,.14,.17,dark);box(-.55,1.08,.54,.34,.078,.022,[.18,.29,.30]);box(-.10,.87,-.40,.20,.18,.83,dark);box(-.065,1.05,.04,.13,.07,.12,metal);
+  box(-.61,1.51,-.52,1.22,.009,.72,leather);
+  beam([-.65,1.53,.24],[.65,1.53,.24],.06,.065,dark);
+  beam([-.79,1.035,.78],[.79,1.035,.78],.05,.06,dark);
+  box(-.12,1.425,.23,.24,.065,.04,dark);box(-.10,1.434,.220,.20,.047,.01,[.37,.44,.46]);
+  box(-.035,1.49,.24,.07,.045,.06,dark);
+  box(-.59,1.05,.57,.42,.14,.17,dark);box(-.55,1.08,.54,.34,.078,.022,[.045,.075,.085]);
+  for(const x of [-.49,-.30]){for(let j=0;j<20;j++){const a=j*Math.PI*2/20,b=(j+1)*Math.PI*2/20,p=(r,t)=>[x+Math.cos(t)*r,1.12+Math.sin(t)*r,.515];tri(v,p(.049,a),p(.049,b),p(.043,b),trim,5);tri(v,p(.049,a),p(.043,b),p(.043,a),trim,5)}}box(-.10,.87,-.40,.20,.18,.83,dark);box(-.065,1.05,.04,.13,.07,.12,metal);
   for(let i=0;i<5;i++)box(.02+i*.07,1.04,.54,.045,.035,.015,metal);
   for(const x of [-.53,-.25]){box(x,1.10,.516,.07,.015,.018,trim);box(x+.023,1.085,.514,.012,.045,.018,[.72,.23,.15])}
   v.push(...buildMesh(parts));
-  const wheel=[],steering=[],N=24;
+  const wheel=[],steering=[],N=40;
   const rings=[[-.12,.265],[-.115,.31],[-.075,.33],[.075,.33],[.115,.31],[.12,.265]];
   const pt=(x,r,t)=>[x,r*Math.cos(t),r*Math.sin(t)];
   for(let j=0;j<rings.length-1;j++)for(let i=0;i<N;i++){
@@ -1295,7 +1354,7 @@ function makeVehicleMesh(){
     tri(wheel,A,B,D,rubber,13);tri(wheel,A,D,C,rubber,13);
   }
   for(const side of [-1,1])for(let i=0;i<N;i++){
-    const a=i*2*Math.PI/N,b=(i+1)*2*Math.PI/N,x=side*.121,A=pt(x,.265,a),B=pt(x,.265,b),C=[x,0,0];const col=i%4===0?dark:metal;
+    const a=i*2*Math.PI/N,b=(i+1)*2*Math.PI/N,x=side*.121,A=pt(x,.265,a),B=pt(x,.265,b),C=[x,0,0];const col=i%8<3?dark:metal;
     if(side===1)tri(wheel,C,A,B,col,5);else tri(wheel,C,B,A,col,5);
   }
   const tor=(a,b)=>[(.17+.024*Math.cos(b))*Math.cos(a),(.17+.024*Math.cos(b))*Math.sin(a),.024*Math.sin(b)];
@@ -1314,17 +1373,19 @@ const vehicleMesh=makeVehicleMesh(),vehicleBuffer=gl.createBuffer();
 const vehicleVertices=new Float32Array(vehicleMesh.body.length+4*vehicleMesh.wheel.length+vehicleMesh.steering.length);
 function writeVehicle(c,out=vehicleVertices){
   const cy=Math.cos(c.yaw),sy=Math.sin(c.yaw);let i=0;
-  function append(data,offset,rotation=0,spin=0,wheelAngle=0){
+  function append(data,offset,rotation=0,spin=0,wheelAngle=0,bodyTilt=true){
     const cr=Math.cos(rotation),sr=Math.sin(rotation),cs=Math.cos(spin),ss=Math.sin(spin),cw=Math.cos(wheelAngle),sw=Math.sin(wheelAngle);
     const transform=(x,y,z)=>{const X=x*cw-y*sw,Y0=x*sw+y*cw,Y=Y0*cs-z*ss,Z=Y0*ss+z*cs;return [X*cr-Z*sr,Y,X*sr+Z*cr]};
     for(let j=0;j<data.length;j+=30)for(const k of [0,20,10]){
-      const a=j+k,p=transform(data[a],data[a+1],data[a+2]),n=transform(data[a+3],data[a+4],data[a+5]),x=p[0]+offset[0],y=p[1]+offset[1],z=p[2]+offset[2];
+      const a=j+k,p=transform(data[a],data[a+1],data[a+2]),n=transform(data[a+3],data[a+4],data[a+5]);
+      let x=p[0]+offset[0],y=p[1]+offset[1],z=p[2]+offset[2];
+      if(bodyTilt){const roll=c.bodyRoll||0,pitch=c.bodyPitch||0;y+=x*Math.sin(roll)-z*Math.sin(pitch);const ny=n[1];n[1]+=n[0]*Math.sin(roll)-n[2]*Math.sin(pitch);n[0]-=ny*Math.sin(roll);n[2]+=ny*Math.sin(pitch)}
       out[i++]=c.x+cy*x-sy*z;out[i++]=y;out[i++]=c.z-sy*x-cy*z;
       out[i++]=cy*n[0]-sy*n[2];out[i++]=n[1];out[i++]=-sy*n[0]-cy*n[2];for(let q=6;q<10;q++)out[i++]=data[a+q];
     }
   }
   append(vehicleMesh.body,[0,0,0]);
-  for(const side of [-1,1])for(const z of [-1.27,1.27])append(vehicleMesh.wheel,[side*.89,.33,z],z>0?c.steer:0,c.wheel);
+  for(const side of [-1,1])for(const z of [-1.27,1.27])append(vehicleMesh.wheel,[side*.89,.33,z],z>0?c.steer:0,c.wheel,0,false);
   append(vehicleMesh.steering,[-.39,1.14,.43],0,0,-c.steer*2.5);
   return i;
 }
@@ -1374,14 +1435,14 @@ function render(elapsed){resize();if(gameMode==='racing'){renderDriving(elapsed)
 function renderDriving(elapsed){
   const t=active?Math.min(1,accumulator/fixed):1,c={...car,x:previousCar.x+(car.x-previousCar.x)*t,z:previousCar.z+(car.z-previousCar.z)*t,yaw:previousCar.yaw+(car.yaw-previousCar.yaw)*t};
   const k=1-Math.exp(-8*elapsed),speed=Math.hypot(c.vx,c.vz);
-  driveRoll+=(avClamp(-c.yawRate*speed*.012,-.07,.07)-driveRoll)*k;drivePitch+=(avClamp(-c.accel*.006,-.05,.05)-drivePitch)*k;
-  const cos=Math.cos(c.yaw),sin=Math.sin(c.yaw),eye=[c.x-.39*cos-.01*sin,1.36,c.z+.39*sin-.01*cos];
+  driveRoll+=((c.bodyRoll||0)-driveRoll)*k;drivePitch+=((c.bodyPitch||0)-drivePitch)*k;
+  const cos=Math.cos(c.yaw),sin=Math.sin(c.yaw),eye=[c.x-.39*cos-.01*sin,1.36-.39*Math.sin(driveRoll),c.z+.39*sin-.01*cos];
   const vp=multiply(perspective(Math.PI*.47,canvas.width/canvas.height,.055,135),camera(...eye,c.yaw+c.look,c.pitch+drivePitch,driveRoll));
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.uniform1f(locations.character,0);bindGeometry(buffer);
   for(const batch of renderWorld.batches)if(visibleBatch(batch,vp))gl.drawArrays(gl.TRIANGLES,batch.first,batch.count);drawVehicle(c);
 }
 let previous=performance.now(),lastHud=0;const fixed=1/120;
-function frame(now){const elapsed=Math.min(.1,(now-previous)/1000);previous=now;if(active){accumulator+=elapsed;while(accumulator>=fixed){step(fixed);accumulator-=fixed}if(now-lastHud>100){if(gameMode==='racing'){speedLabel.textContent=(Math.hypot(car.vx,car.vz)*3.6).toFixed(0);const gate=gates[car.gate],bearing=Math.atan2(-(gate.x-car.x),-(gate.z-car.z))-car.yaw,turn=Math.atan2(Math.sin(bearing),Math.cos(bearing));document.getElementById('raceInfo').textContent='Lap '+(car.laps+1)+' · '+car.lapTime.toFixed(1)+' s\nCheckpoint '+(car.gate+1)+' / '+gates.length+(car.best?'\nBest '+car.best.toFixed(1)+' s':'');document.getElementById('hint').textContent=(Math.abs(turn)<.25?'Ahead':turn>0?'Left':'Right')+' · '+Math.round(Math.hypot(car.x-gate.x,car.z-gate.z))+' m / R Reset / Esc Pause'}else{speedLabel.textContent=Math.hypot(player.vx,player.vz).toFixed(1);document.getElementById('hint').textContent=dragMode?'Drag to look / R Reset / Esc Pause':'R Reset / Esc Pause'}lastHud=now}}render(elapsed);requestAnimationFrame(frame)}
+function frame(now){const elapsed=Math.min(.1,(now-previous)/1000);previous=now;if(active){accumulator+=elapsed;while(accumulator>=fixed){step(fixed);accumulator-=fixed}if(now-lastHud>100){if(gameMode==='racing'){speedLabel.textContent=(Math.hypot(car.vx,car.vz)*3.6).toFixed(0);const gate=gates[car.gate],bearing=Math.atan2(-(gate.x-car.x),-(gate.z-car.z))-car.yaw,turn=Math.atan2(Math.sin(bearing),Math.cos(bearing));document.getElementById('raceInfo').textContent='Lap '+(car.laps+1)+' · '+car.lapTime.toFixed(1)+' s\nCheckpoint '+(car.gate+1)+' / '+gates.length+'\nGear '+car.gear+' · '+Math.round(car.rpm)+' rpm'+(car.best?'\nBest '+car.best.toFixed(1)+' s':'');document.getElementById('hint').textContent=(Math.abs(turn)<.25?'Ahead':turn>0?'Left':'Right')+' · '+Math.round(Math.hypot(car.x-gate.x,car.z-gate.z))+' m / R Reset / Esc Pause'}else{speedLabel.textContent=Math.hypot(player.vx,player.vz).toFixed(1);document.getElementById('hint').textContent=dragMode?'Drag to look / R Reset / Esc Pause':'R Reset / Esc Pause'}lastHud=now}}render(elapsed);requestAnimationFrame(frame)}
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();error.textContent='Graphics context lost. Reload to restart.';error.style.display='block';start.disabled=true});
 requestAnimationFrame(frame);
 </script>
