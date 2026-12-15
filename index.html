@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.6</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.7</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div class="controls">
       <span>Move</span><div class="keyset"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
@@ -117,7 +117,7 @@ function buildMesh(shapes){
   return vertices;
 }
 const stone=[.68,.73,.72],dark=[.34,.42,.43],accent=[.92,.57,.23],floorColor=[.49,.56,.55],white=[.83,.85,.80];
-box(-132,-1,-100,210,1,172,floorColor,true,true);
+box(-132,-1,-100,260,1,172,floorColor,true,true);
 box(-18,0,-7,5,5,18,stone);box(13,0,-13,6,7,23,stone);
 box(-5,0,-9,10,.65,4,white);box(-5,0,-17,10,1.3,5,stone);box(-4,0,-25,8,2.0,5,white);
 box(-4,0,-34,8,2.7,6,stone);box(-4,0,-43,8,3.35,6,white);
@@ -144,7 +144,7 @@ const materials={
   paving:[.57,.61,.59], asphalt:[.35,.40,.40], planting:[.34,.45,.36],
   trim:[.90,.56,.23], zinc:[.48,.53,.54]
 };
-const bounds={minX:-132,maxX:78,minZ:-100,maxZ:72};
+const bounds={minX:-132,maxX:128,minZ:-100,maxZ:72};
 function surface(x,y,z,w,d,color){box(x,y-.06,z,w,.06,d,color,false)}
 function roofEdge(x,y,z,w,d,openings=[]){
   const m=materials;
@@ -264,6 +264,131 @@ function buildFoundryDistrict(){
   box(-105,0,-3,1.1,1.4,2.5,m.concrete);
 }
 buildFoundryDistrict();
+
+const civicMaterials={
+  limestone:[.76,.77,.72], charcoal:[.30,.35,.36], glass:[.30,.45,.50],
+  glassLight:[.36,.51,.55], frame:[.23,.29,.30], deck:[.60,.64,.63],
+  bronze:[.55,.46,.35], paving:[.63,.65,.61], road:[.38,.42,.42]
+};
+function officeVolume(x,y,z,w,height,d,levels){
+  const m=civicMaterials;
+  box(x,y,z,w,height,d,m.limestone);
+  const floorHeight=height/levels;
+  for(const side of ['south','north','east','west']){
+    const along=side==='south'||side==='north',length=along?w:d;
+    const outward=side==='south'||side==='east'?1:-1;
+    const plane=side==='south'?z+d:side==='north'?z:side==='east'?x+w:x;
+    const origin=along?x:z;
+    function panel(start,py,width,ph,offset,thick,color){
+      const pos=plane+outward*offset-(outward<0?thick:0);
+      if(along)box(origin+start,py,pos,width,ph,thick,color,false);
+      else box(pos,py,origin+start,thick,ph,width,color,false);
+    }
+    const bays=Math.max(1,Math.floor((length-1.4)/2.6)),span=(length-1.4)/bays;
+    for(let level=0;level<levels;level++){
+      const base=y+level*floorHeight;
+      const windowY=base+.68,windowH=floorHeight-1.25;
+      panel(.7,windowY,length-1.4,windowH,.025,.065,m.frame);
+      for(let bay=0;bay<bays;bay++){
+        const start=.7+bay*span+.085;
+        panel(start,windowY+.09,span-.17,windowH-.18,.105,.035,(bay+level)%4===0?m.glassLight:m.glass);
+      }
+      panel(.45,base+floorHeight-.30,length-.9,.14,.025,.12,m.charcoal);
+    }
+    panel(.08,y+height-.10,length-.16,.10,.025,.16,m.charcoal);
+  }
+}
+function civicStairs(x,z,width,steps,rise,tread,axis,direction,base=0){
+  const m=civicMaterials;
+  for(let i=0;i<steps;i++){
+    const length=(i+1)*rise,offset=direction>0?i*tread:-(i+1)*tread;
+    if(axis==='z'){
+      box(x,base,z+offset,width,length,tread,m.deck);
+      box(x+.08,base+length+.012,z+offset+(direction<0?tread-.105:.025),width-.16,.025,.075,m.charcoal,false);
+    }else{
+      box(x+offset,base,z,tread,length,width,m.deck);
+      box(x+offset+(direction<0?tread-.105:.025),base+length+.012,z+.08,.075,.025,width-.16,m.charcoal,false);
+    }
+  }
+}
+function officeEntrance(x,z,w){
+  const m=civicMaterials;
+  box(x,0,z,w,2.35,.07,m.frame,false);
+  const gap=.08,leaf=(w-gap*3)/2;
+  for(let i=0;i<2;i++){
+    const dx=x+gap+i*(leaf+gap);
+    box(dx,.08,z+.085,leaf,2.19,.03,m.glass,false);
+    box(dx+leaf*.82,.95,z+.13,.045,.34,.045,m.bronze,false);
+  }
+  box(x-.65,2.48,z-.03,w+1.3,.22,1.65,m.charcoal);
+  box(x-.65,2.48,z+1.64,w+1.3,.08,.055,m.bronze,false);
+  box(x-.53,0,z+1.27,.12,2.48,.12,m.frame);
+  box(x+w+.41,0,z+1.27,.12,2.48,.12,m.frame);
+}
+function gardenBed(x,z,w,d){
+  const m=civicMaterials;
+  box(x,0,z,w,.55,d,m.limestone);
+  box(x+.16,.55,z+.16,w-.32,.08,d-.32,materials.planting);
+  for(let i=.5;i<w-.3;i+=1.1){
+    box(x+i,.63,z+d*.36,.65,.31,d*.28,materials.planting,false);
+    box(x+i+.12,.94,z+d*.42,.40,.12,d*.16,[.42,.52,.40],false);
+  }
+}
+function civicPavilion(x,z){
+  const m=civicMaterials;
+  box(x,0,z,10,.28,6,m.deck);
+  for(const dx of [.3,9.4])for(const dz of [.3,5.4]){
+    box(x+dx,.28,z+dz,.25,3.05,.25,m.charcoal);
+    box(x+dx-.07,.28,z+dz-.07,.39,.14,.39,m.limestone);
+  }
+  box(x-.35,3.33,z-.35,10.7,.25,6.7,m.charcoal);
+  box(x-.20,3.58,z-.20,10.4,.12,6.4,m.limestone);
+  for(let i=1;i<10;i+=1.4)box(x+i,3.23,z+.4,.12,.10,5.2,m.bronze,false);
+  box(x+1,.28,z+4.5,8,.44,.48,m.limestone);
+  box(x+1,.72,z+4.5,8,.075,.48,materials.timber);
+}
+function buildCivicDistrict(){
+  const m=civicMaterials;
+  surface(30,.045,-57,76,84,m.paving);
+  surface(30,.085,-57,76,4,m.road);
+  surface(102,.085,-53,4,80,m.road);
+  surface(30,.085,23,72,4,m.road);
+  for(let z=-48;z<20;z+=7)surface(103.88,.125,z,.14,3,m.limestone);
+  officeVolume(38,0,-48,24,5.6,20,2);
+  officeVolume(40,5.6,-46,14,2.8,14,1);
+  officeEntrance(44.5,-27.80,3.2);
+  roofEdge(38,5.6,-48,24,20,[{side:'east',from:10,to:14},{side:'south',from:16,to:20}]);
+  roofEdge(40,8.4,-46,14,14,[{side:'east',from:3,to:7}]);
+  civicStairs(54,-14,4,20,.28,.70,'z',-1);
+  civicStairs(60,-43,4,10,.28,.60,'x',-1,5.6);
+  vent(42,8.4,-43,2.5,1.4);
+  vent(48,8.4,-36,2,1.5);
+  officeVolume(70,0,-48,20,5.6,20,2);
+  officeEntrance(76.5,-27.80,3.4);
+  roofEdge(70,5.6,-48,20,20,[{side:'west',from:10,to:14},{side:'south',from:6,to:10}]);
+  walkway(62,5.6,-38,8,4,'x');
+  box(65.85,0,-37.8,.30,5.26,.30,m.charcoal);
+  box(65.85,0,-34.5,.30,5.26,.30,m.charcoal);
+  civicStairs(76,-14,4,20,.28,.70,'z',-1);
+  vent(85,5.6,-44,2,2);
+  box(83,5.6,-35,4,.6,3,m.limestone);
+  box(83.2,6.2,-34.8,3.6,.12,2.6,materials.planting);
+  civicPavilion(44,6);
+  civicPavilion(78,6);
+  for(const x of [36,64,92]){
+    gardenBed(x,-4,4.5,2.8);
+    bench(x+.8,1);
+    gardenBed(x,15,4.5,2.8);
+  }
+  for(const z of [-10,6,18]){
+    box(99,0,z,.16,3.4,.16,m.charcoal);
+    box(98.45,3.4,z-.12,.72,.11,.39,m.charcoal);
+    box(98.48,3.36,z-.08,.54,.04,.27,m.limestone,false);
+  }
+  for(let x=34;x<102;x+=5)surface(x,.087,21.6,2.2,.10,m.limestone);
+}
+buildCivicDistrict();
+
 function createCollisionIndex(colliders,cellSize=16){
   const cells=new Map();
   for(const b of colliders){
