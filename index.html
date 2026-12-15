@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.9</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.0</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div class="controls">
       <span>Move</span><div class="keyset"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
@@ -152,10 +152,12 @@ function surface(x,y,z,w,d,color){shapes.push({x,y:y-.06,z,w,h:.06,d,color,solid
 function roofEdge(x,y,z,w,d,openings=[]){
   const m=materials;
   for(const [side,length] of [['north',w],['south',w],['west',d],['east',d]]){
-    let cursor=0;
+    const inset=side==='west'||side==='east'?.18:0;
+    const limit=length-inset;
+    let cursor=inset;
     const gaps=openings.filter(o=>o.side===side).sort((a,b)=>a.from-b.from);
-    for(const gap of [...gaps,{from:length,to:length}]){
-      const end=Math.min(length,gap.from);
+    for(const gap of [...gaps,{from:limit,to:limit}]){
+      const end=Math.min(limit,gap.from);
       if(end-cursor>.08){
         if(side==='north'||side==='south')box(x+cursor,y,side==='north'?z:z+d-.18,end-cursor,.48,.18,m.concrete);
         else box(side==='west'?x:x+w-.18,y,z+cursor,.18,.48,end-cursor,m.concrete);
@@ -178,7 +180,7 @@ function facade(x,z,w,d,h,kind,doorRanges=[]){
   const bay=kind==='warehouse'?4.2:3.4;
   for(let offset=.75;offset+bay-.55<w-.3;offset+=bay){
     const ww=bay-.55;
-    const door=doorRanges.some(([left,right])=>x+offset-.18<right+.18&&x+offset+ww>left-.18);
+    const door=doorRanges.some(([left,right])=>x+offset-.18<right+.30&&x+offset+ww>left-.30);
     const wy=door?Math.max(h-1.05,3.35):Math.max(1.3,h-2.05);
     const wh=Math.min(1.15,h-wy-.22);
     if(wh>.25)windowBand(x+offset,wy,z+d+.02,ww,wh);
@@ -194,10 +196,12 @@ function facade(x,z,w,d,h,kind,doorRanges=[]){
 function loadingDoor(x,z,w,h){
   const m=materials;
   box(x,0,z,w,h,.09,m.steel,false);
-  for(let y=.28;y<h-.1;y+=.29)box(x+.08,y,z+.105,w-.16,.035,.028,m.zinc,false);
+  for(let y=.28;y<h-.1;y+=.29)box(x+.11,y,z+.095,w-.22,.035,.028,m.zinc,false);
+  box(x+.16,.12,z+.095,w-.32,.11,.035,m.shadow,false);
+  box(x+w*.5-.14,.88,z+.13,.28,.06,.045,m.coping,false);
   box(x-.11,0,z+.01,.10,h+.16,.14,m.coping,false);
   box(x+w+.01,0,z+.01,.10,h+.16,.14,m.coping,false);
-  box(x-.11,h+.06,z+.01,w+.22,.10,.14,m.coping,false);
+  box(x-.11,h+.16,z+.01,w+.22,.10,.14,m.coping,false);
 }
 function vent(x,y,z,w,d){
   const m=materials;
@@ -219,8 +223,8 @@ function walkway(x,y,z,w,d,axis){
   const alongX=axis==='x',length=alongX?w:d;
   for(const side of [0,1]){
     for(let i=.12;i<length-.10;i+=1.5){
-      if(alongX)box(x+i,y,z+side*(d-.09),.09,.72,.09,m.steel);
-      else box(x+side*(w-.09),y,z+i,.09,.72,.09,m.steel);
+      if(alongX)box(x+i,y,z+side*(d-.09),.09,.70,.09,m.steel);
+      else box(x+side*(w-.09),y,z+i,.09,.70,.09,m.steel);
     }
     if(alongX)box(x,y+.70,z+side*(d-.09),w,.09,.09,m.steel);
     else box(x+side*(w-.09),y+.70,z,.09,.09,d,m.steel);
@@ -303,7 +307,11 @@ function officeVolume(x,y,z,w,height,d,levels,entrance=null){
         panel(left+.085,windowY+.09,span-.215,windowH-.18,.105,.035,(bay+level)%4===0?m.glassLight:m.glass);
         panel(left+.10,windowY+.12,span-.245,.04,.147,.025,m.limestone);
       }
-      panel(.45,base+floorHeight-.30,length-.9,.14,.025,.12,m.charcoal);
+      if(entrance&&side==='south'&&level===0){
+        const l=Math.max(.45,entrance[0]-x-.2),r=Math.min(length-.45,entrance[1]-x+.2);
+        if(l>.45)panel(.45,base+floorHeight-.30,l-.45,.14,.025,.12,m.charcoal);
+        if(r<length-.45)panel(r,base+floorHeight-.30,length-.45-r,.14,.025,.12,m.charcoal);
+      }else panel(.45,base+floorHeight-.30,length-.9,.14,.025,.12,m.charcoal);
     }
     panel(.08,y+height-.10,length-.16,.10,.025,.16,m.charcoal);
   }
@@ -330,8 +338,8 @@ function officeEntrance(x,z,w){
     box(dx,.08,z+.085,leaf,2.19,.03,m.glass,false);
     box(dx+leaf*.82,.95,z+.13,.045,.34,.045,m.bronze,false);
   }
-  box(x-.65,2.48,z-.03,w+1.3,.22,1.65,m.charcoal);
-  box(x-.65,2.48,z+1.64,w+1.3,.08,.055,m.bronze,false);
+  box(x-.65,2.48,z,w+1.3,.22,1.65,m.charcoal);
+  box(x-.65,2.48,z+1.65,w+1.3,.08,.055,m.bronze,false);
   box(x-.53,0,z+1.27,.12,2.48,.12,m.frame);
   box(x+w+.41,0,z+1.27,.12,2.48,.12,m.frame);
 }
@@ -348,7 +356,7 @@ function civicPavilion(x,z){
   const m=civicMaterials;
   box(x,0,z,10,.28,6,m.deck);
   for(const dx of [.3,9.4])for(const dz of [.3,5.4]){
-    box(x+dx,.28,z+dz,.25,3.05,.25,m.charcoal);
+    box(x+dx,.42,z+dz,.25,2.91,.25,m.charcoal);
     box(x+dx-.07,.28,z+dz-.07,.39,.14,.39,m.limestone);
   }
   box(x-.35,3.33,z-.35,10.7,.25,6.7,m.charcoal);
@@ -364,17 +372,19 @@ function buildCivicDistrict(){
   surface(102,.085,-53,4,80,m.road);
   surface(30,.085,23,72,4,m.road);
   for(let z=-48;z<20;z+=7)surface(103.88,.125,z,.14,3,m.limestone);
-  officeVolume(38,0,-48,24,5.6,20,2,[44.5,47.7]);
+  officeVolume(38,0,-48,24,5.6,20,2,[43.85,48.35]);
   officeVolume(40,5.6,-46,14,2.8,14,1);
-  officeEntrance(44.5,-27.975,3.2);
+  officeEntrance(44.5,-28,3.2);
   roofEdge(38,5.6,-48,24,20,[{side:'east',from:10,to:14},{side:'south',from:16,to:20}]);
   roofEdge(40,8.4,-46,14,14,[{side:'east',from:3,to:7}]);
   civicStairs(54,-14,4,20,.28,.70,'z',-1);
   civicStairs(60,-43,4,10,.28,.60,'x',-1,5.6);
   vent(42,8.4,-43,2.5,1.4);
   vent(48,8.4,-36,2,1.5);
-  officeVolume(70,0,-48,20,5.6,20,2,[76.5,79.9]);
-  officeEntrance(76.5,-27.975,3.4);
+  const annex={x:70,z:-48,w:20,d:20,h:5.6};
+  const entranceX=annex.x+12.1;
+  officeVolume(annex.x,0,annex.z,annex.w,annex.h,annex.d,2,[entranceX-.65,entranceX+4.05]);
+  officeEntrance(entranceX,annex.z+annex.d,3.4);
   roofEdge(70,5.6,-48,20,20,[{side:'west',from:10,to:14},{side:'south',from:6,to:10}]);
   walkway(62,5.6,-38,8,4,'x');
   box(65.85,0,-37.8,.30,5.26,.30,m.charcoal);
@@ -445,7 +455,7 @@ function refineDistrictLinks(){
     streetTree(x+2.25,16.4,.63,1.04,x*.16);
   }
   rooftopExhaust(-74,5.4,-23);rooftopExhaust(-98,6.3,-23);rooftopExhaust(-76,4.1,23);
-  rooftopExhaust(44,8.4,-44);rooftopExhaust(87,5.6,-42);
+  rooftopExhaust(45.6,8.4,-44);rooftopExhaust(81.5,5.6,-44);
   for(const [x,z] of [[-53,-7],[-53,5],[32,-9],[96,-14]]){
     box(x,0,z,.16,.85,.16,m.steel);
     box(x-.02,.85,z-.02,.20,.12,.20,m.zinc);
@@ -528,6 +538,19 @@ function visibleBatch(batch,m){
   return true;
 }
 
+function auditOverlaps(colliders,tolerance=.0001){
+  const issues=[];
+  for(let i=0;i<colliders.length;i++)for(let j=i+1;j<colliders.length;j++){
+    const a=colliders[i],b=colliders[j];
+    const dx=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x);
+    const dy=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
+    const dz=Math.min(a.z+a.d,b.z+b.d)-Math.max(a.z,b.z);
+    if(Math.min(dx,dy,dz)>tolerance)issues.push({a,b,depth:Math.min(dx,dy,dz),volume:dx*dy*dz});
+  }
+  return issues;
+}
+const placementIssues=auditOverlaps(boxes);
+if(placementIssues.length)console.warn('Flow geometry intersections:',placementIssues);
 function createCollisionIndex(colliders,cellSize=16){
   const cells=new Map();
   for(const b of colliders){
