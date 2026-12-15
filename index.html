@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div><div id="raceInfo" hidden></div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.3.1</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.3.2</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div id="modeSelect" aria-label="Game mode"><button id="parkMode" aria-pressed="true">Parkour</button><button id="driveMode" aria-pressed="false">Racing</button><button id="flightMode" aria-pressed="false">Flight</button></div>
     <div class="controls" id="parkControls">
@@ -133,9 +133,21 @@ function box(x,y,z,w,h,d,color,solid=true,grid=false){
   const shape={x,y,z,w,h,d,color,solid,grid};
   shapes.push(shape);if(solid)boxes.push(shape);
 }
+function makeShapeIndex(items,cellSize=16){
+  const cells=new Map();
+  function visit(b,fn){
+    for(let x=Math.floor((b.x-1e-6)/cellSize);x<=Math.floor((b.x+b.w+1e-6)/cellSize);x++)
+      for(let z=Math.floor((b.z-1e-6)/cellSize);z<=Math.floor((b.z+b.d+1e-6)/cellSize);z++)fn(x+','+z);
+  }
+  for(const item of items)visit(item.b,k=>{let list=cells.get(k);if(!list)cells.set(k,list=[]);list.push(item)});
+  return b=>{
+    const result=new Map();visit(b,k=>{for(const item of cells.get(k)||[])result.set(item.i,item)});
+    return [...result.values()].sort((a,b)=>a.i-b.i);
+  };
+}
 function buildMesh(shapes){
   const vertices=[],eps=1e-7;
-  const solids=shapes.map((b,i)=>({b,i})).filter(q=>!q.b.topOnly);
+  const solids=shapes.map((b,i)=>({b,i})).filter(q=>!q.b.topOnly),near=makeShapeIndex(solids);
   const lo=(b,i)=>[b.x,b.y,b.z][i], hi=(b,i)=>[b.x+b.w,b.y+b.h,b.z+b.d][i];
   function subtract(rect,cut){
     const [a,b,c,d]=rect,[e,f,g,j]=cut;
@@ -144,7 +156,7 @@ function buildMesh(shapes){
     return [[a,b,x,d],[X,b,c,d],[x,b,X,y],[x,Y,X,d]].filter(q=>q[2]-q[0]>eps&&q[3]-q[1]>eps);
   }
   for(let index=0;index<shapes.length;index++){
-    const b=shapes[index],{x,y,z,w,h,d}=b;
+    const b=shapes[index],{x,y,z,w,h,d}=b,candidates=b.topOnly?[]:near(b);
     const p=[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],[x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]];
     const faces=[[[0,3,2,1],[0,0,-1]],[[4,5,6,7],[0,0,1]],[[0,4,7,3],[-1,0,0]],[[1,2,6,5],[1,0,0]],[[3,7,6,2],[0,1,0]],[[0,1,5,4],[0,-1,0]]];
     for(const [ids,n] of faces){
@@ -152,7 +164,7 @@ function buildMesh(shapes){
       const start=p[ids[0]],du=p[ids[1]].map((v,i)=>v-start[i]),dv=p[ids[3]].map((v,i)=>v-start[i]);
       const axis=n.findIndex(v=>v!==0),u=du.findIndex(v=>v!==0),v=dv.findIndex(v=>v!==0),plane=start[axis],sign=n[axis];
       let rects=[[0,0,1,1]];
-      if(!b.topOnly)for(const {b:c,i:j} of solids){
+      if(!b.topOnly)for(const {b:c,i:j} of candidates){
         if(!rects.length)break;
         if(j===index||hi(c,u)<=lo(b,u)+eps||lo(c,u)>=hi(b,u)-eps||hi(c,v)<=lo(b,v)+eps||lo(c,v)>=hi(b,v)-eps)continue;
         const min=lo(c,axis),max=hi(c,axis);
@@ -691,11 +703,11 @@ function carveDecoration(shape,obstacle){
   return out;
 }
 function cleanDecoration(shapes){
-  const solids=shapes.filter(b=>b.solid),result=[];
+  const solids=shapes.map((b,i)=>({b,i})).filter(q=>q.b.solid),near=makeShapeIndex(solids),result=[];
   for(const s of shapes){
     if(s.solid||s.topOnly){result.push(s);continue}
     let parts=[s];
-    for(const obstacle of solids){
+    for(const {b:obstacle} of near(s)){
       if(!parts.length)break;
       parts=parts.flatMap(part=>carveDecoration(part,obstacle));
     }
@@ -1373,7 +1385,7 @@ function makeVehicleMesh(){
   const profile=[[-2.17,.77,.56],[-2.04,.92,.70],[-1.72,1.00,.80],[-1.30,1.02,.83],[-.82,.96,.74],[-.35,.90,.68],[.20,.90,.66],[.75,.95,.66],[1.28,1.00,.67],[1.75,.94,.56],[2.06,.83,.43],[2.17,.70,.36]];
   function bodyPoint(z,t,side){
     const width=interpolate(profile,z,1),top=interpolate(profile,z,2);
-    const arch=Math.max(0,...[-1.29,1.29].map(center=>{const d=Math.abs(z-center)/.405;return d<1?.34+.37*Math.sqrt(1-d*d):0}));
+    const arch=Math.max(0,...[-1.29,1.29].map(center=>{const d=Math.abs(z-center)/.405;return d<1?.17+.54*Math.sqrt(1-d*d):0}));
     const base=Math.max(.17,arch);
     const outer=width*(.94+.06*Math.sin(t*Math.PI));
     const x=outer*Math.sin(t*Math.PI/2);
@@ -1563,7 +1575,7 @@ function flightStep(p,i,dt,query,limits){
   const nx=p.x-Math.sin(p.yaw)*p.speed*Math.cos(p.pitch)*dt,nz=p.z-Math.cos(p.yaw)*p.speed*Math.cos(p.pitch)*dt;
   const hit=query(nx,nz,7).some(b=>b.y+b.h>p.y-.80&&b.y<p.y+1.4&&nx>b.x-2.1&&nx<b.x+b.w+2.1&&nz>b.z-2.1&&nz<b.z+b.d+2.1);
   if(!hit&&nx>limits.minX+5&&nx<limits.maxX-5&&nz>limits.minZ+5&&nz<limits.maxZ-5){p.x=nx;p.z=nz}
-  else {p.speed*=.96;p.vy=Math.max(0,p.vy);if(hit)p.y+=Math.min(.08,dt*4)}
+  else {p.speed*=Math.exp(-6*dt);p.vy=Math.max(0,p.vy)}
   p.prop=(p.prop+(8+100*p.power)*dt)%(2*Math.PI);
 }
 function meshWriter(){
@@ -1639,7 +1651,7 @@ function renderFlight(elapsed){
   const t=active?Math.min(1,accumulator/fixed):1,p={...plane};
   for(const k of ['x','y','z','yaw','pitch','roll'])p[k]=previousPlane[k]+(plane[k]-previousPlane[k])*t;
   const m=planeMatrix(p,p.chase?[0,2.7,-8.5]:[0,.46,.05]),eye=[m[12],m[13],m[14]];
-  const vp=multiply(perspective(Math.PI*.48,canvas.width/canvas.height,.075,650),camera(...eye,p.yaw+(p.chase?0:p.look),p.pitch+(p.chase?-.20:p.lookPitch),p.roll));
+  const vp=multiply(perspective(Math.PI*.48,canvas.width/canvas.height,.15,650),camera(...eye,p.yaw+(p.chase?0:p.look),p.pitch+(p.chase?-.20:p.lookPitch),p.roll));
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);
   gl.uniform1f(locations.character,0);bindGeometry(buffer);
   for(const batch of renderWorld.batches)if(visibleBatch(batch,vp))gl.drawArrays(gl.TRIANGLES,batch.first,batch.count);
