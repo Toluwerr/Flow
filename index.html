@@ -30,7 +30,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 #start:hover:not(:disabled){background:#fff}
 #start:active:not(:disabled){background:#d2d2d2}
 #start svg{width:18px;height:18px;flex:none}
-#error{font-size:13px;line-height:1.45;color:#f3b5a8;margin:12px 0 0;display:none;overflow-wrap:anywhere}
+#modeSelect{display:flex;gap:4px;background:var(--surface);padding:4px;border-radius:8px;margin-bottom:16px}#modeSelect button{flex:1;background:transparent;color:var(--secondary);padding:8px;border-radius:6px}#modeSelect button[aria-pressed="true"]{background:var(--raised);color:var(--text)}#raceInfo{position:absolute;top:16px;right:20px;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;white-space:pre-line}#error{font-size:13px;line-height:1.45;color:#f3b5a8;margin:12px 0 0;display:none;overflow-wrap:anywhere}
 #hud{position:absolute;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 4px #000,0 0 2px #0008}
 #crosshair{position:absolute;left:50%;top:50%;width:4px;height:4px;border-radius:50%;transform:translate(-50%,-50%);background:#fff;box-shadow:0 0 0 1px #0007}
 #status{position:absolute;top:16px;left:20px;font-size:13px;font-weight:500}
@@ -43,12 +43,13 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 </head>
 <body>
 <canvas id="view" aria-label="Flow 3D movement testing course"></canvas>
-<div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div></div>
+<div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div><div id="raceInfo" hidden></div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.5</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.6</span></div>
     <h1 id="menuTitle">Training course</h1>
-    <div class="controls">
+    <div id="modeSelect" aria-label="Game mode"><button id="parkMode" aria-pressed="true">Parkour</button><button id="driveMode" aria-pressed="false">Racing</button></div>
+    <div class="controls" id="parkControls">
       <span>Move</span><div class="keyset"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
       <span>Look</span><div class="keyset"><kbd>Mouse</kbd></div>
       <span>Jump / vault / mantle</span><div class="keyset"><kbd>Space</kbd></div>
@@ -57,6 +58,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
       <span>Reset</span><div class="keyset"><kbd>R</kbd></div>
       <span>Pause</span><div class="keyset"><kbd>Esc</kbd></div>
     </div>
+    <div class="controls" id="driveControls" hidden><span>Accelerate / brake / reverse</span><div class="keyset"><kbd>W</kbd><kbd>S</kbd></div><span>Steer</span><div class="keyset"><kbd>A</kbd><kbd>D</kbd></div><span>Handbrake</span><div class="keyset"><kbd>Space</kbd></div><span>Look</span><div class="keyset"><kbd>Mouse</kbd></div><span>Reset / pause</span><div class="keyset"><kbd>R</kbd><kbd>Esc</kbd></div></div>
     <button id="start"><span id="startLabel">Play</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
     <p id="error" role="alert"></p>
   </section>
@@ -714,6 +716,17 @@ function materialFor(c){
   return 0;
 }
 
+function buildCircuit(){
+  const road=civicMaterials.road,line=materials.coping;
+  surface(-126,.09,47,250,14,road);surface(-126,.09,-83,250,14,road);
+  surface(-126,.09,-69,14,116,road);surface(110,.09,-69,14,116,road);
+  for(let x=-110;x<110;x+=8){surface(x,.105,53.94,4,.12,line);surface(x,.105,-76.06,4,.12,line)}
+  for(let z=-65;z<46;z+=8){surface(-119.06,.105,z,.12,4,line);surface(116.94,.105,z,.12,4,line)}
+  for(const z of [47.2,60.6,-82.8,-69.4])surface(-111,.105,z,220,.12,line);
+  for(const x of [-125.8,-112.4,110.2,123.6])surface(x,.105,-68,.12,114,line);
+  for(let i=0;i<2;i++)for(let j=0;j<14;j++)if((i+j)%2===0)surface(-100+i*.6,.115,47+j,.6,1,line);
+}
+buildCircuit();
 const placementIssues=auditOverlaps(boxes);
 if(placementIssues.length)console.warn('Flow geometry intersections:',placementIssues);
 function createCollisionIndex(colliders,cellSize=16){
@@ -1177,21 +1190,160 @@ function simulate(p,input,boxes,dt){
   if(!p.grounded||Math.hypot(p.vx,p.vz)<3.5)p.slideTime=0;
   return lift;
 }
+
+const driveSpawn={x:-96,z:54,yaw:-Math.PI/2};
+const gates=[{x:117,z:54},{x:117,z:-76},{x:-119,z:-76},{x:-119,z:54},{x:-100,z:54}];
+function newCar(){return {...driveSpawn,vx:0,vz:0,steer:0,yawRate:0,wheel:0,accel:0,look:0,pitch:-.04,lapTime:0,best:0,laps:0,gate:0}}
+const car=newCar(),previousCar={...car};
+let gameMode='parkour',driveRoll=0,drivePitch=0;
+function carCollision(x,z,yaw,colliders){
+  const r=[Math.cos(yaw),-Math.sin(yaw)],f=[-Math.sin(yaw),-Math.cos(yaw)],hw=.96,hl=2.12;
+  for(const b of colliders){
+    if(b.y+b.h<=.12||b.y>=1.54)continue;
+    const dx=b.x+b.w/2-x,dz=b.z+b.d/2-z,bx=b.w/2,bz=b.d/2;
+    if(Math.abs(dx)>bx+hw*Math.abs(r[0])+hl*Math.abs(f[0])||Math.abs(dz)>bz+hw*Math.abs(r[1])+hl*Math.abs(f[1]))continue;
+    if(Math.abs(dx*r[0]+dz*r[1])>hw+bx*Math.abs(r[0])+bz*Math.abs(r[1]))continue;
+    if(Math.abs(dx*f[0]+dz*f[1])>hl+bx*Math.abs(f[0])+bz*Math.abs(f[1]))continue;
+    return true;
+  }
+  return false;
+}
+function driveStep(c,input,dt,query,limits){
+  const f=[-Math.sin(c.yaw),-Math.cos(c.yaw)],r=[Math.cos(c.yaw),-Math.sin(c.yaw)];
+  let u=c.vx*f[0]+c.vz*f[1],v=c.vx*r[0]+c.vz*r[1],oldU=u;
+  const steerTarget=input.steer*.48/(1+Math.abs(u)*.055);
+  c.steer+=(steerTarget-c.steer)*(1-Math.exp(-9*dt));
+  let force=input.throttle>0?(u<-.6?9:7.1):input.throttle<0?(u>.6?-10.5:-3):0;
+  if(input.handbrake)force-=Math.sign(u)*Math.min(Math.abs(u)/dt,7.5);
+  force-=.016*u*Math.abs(u)+.18*u;u=avClamp(u+force*dt,-8,30);
+  if(!input.throttle&&Math.abs(u)<.05)u=0;
+  const target=-u*Math.tan(c.steer)/2.58;
+  c.yawRate+=(target-c.yawRate)*(1-Math.exp(-(input.handbrake?3:9)*dt));
+  const yaw=c.yaw+c.yawRate*dt;
+  v=(v+u*c.yawRate*dt)*Math.exp(-(input.handbrake?2:9.5)*dt);
+  c.vx=-Math.sin(yaw)*u+Math.cos(yaw)*v;c.vz=-Math.cos(yaw)*u-Math.sin(yaw)*v;
+  const hit=(x,z,yaw)=>x<limits.minX+2.3||x>limits.maxX-2.3||z<limits.minZ+2.3||z>limits.maxZ-2.3||carCollision(x,z,yaw,query(x,z,5));
+  const x=c.x+c.vx*dt,z=c.z+c.vz*dt;
+  if(!hit(x,z,yaw)){c.x=x;c.z=z;c.yaw=yaw}
+  else{
+    if(!hit(x,c.z,c.yaw))c.x=x;else c.vx*=-.12;
+    if(!hit(c.x,z,c.yaw))c.z=z;else c.vz*=-.12;
+    c.yawRate*=.3;
+  }
+  c.accel+=(avClamp((u-oldU)/dt,-12,8)-c.accel)*(1-Math.exp(-6*dt));
+  c.wheel=(c.wheel+u*dt/.33)%(Math.PI*2);
+  c.lapTime+=dt;
+  const gate=gates[c.gate];
+  if(Math.hypot(c.x-gate.x,c.z-gate.z)<10){
+    c.gate++;if(c.gate===gates.length){c.laps++;if(!c.best||c.lapTime<c.best)c.best=c.lapTime;c.gate=0;c.lapTime=0}
+  }
+}
+function resetCar(){const best=car.best;Object.assign(car,newCar(),{best});Object.assign(previousCar,car);driveRoll=0;drivePitch=0}
+function chooseMode(mode){
+  gameMode=mode;clearInput();const driving=mode==='racing';
+  document.getElementById('parkMode').setAttribute('aria-pressed',String(!driving));document.getElementById('driveMode').setAttribute('aria-pressed',String(driving));
+  document.getElementById('parkControls').hidden=driving;document.getElementById('driveControls').hidden=!driving;
+  document.getElementById('menuTitle').textContent=driving?'Circuit time trial':'Training course';document.getElementById('startLabel').textContent='Play';
+  document.getElementById('status').textContent=driving?'Circuit time trial':'Training course';document.querySelector('#speed small').textContent=driving?'km/h':'m/s';
+  document.getElementById('raceInfo').hidden=!driving;document.getElementById('crosshair').hidden=driving;
+  if(driving)resetCar();else reset();
+}
+function carInput(){return {throttle:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),steer:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),handbrake:keys.has('Space')}}
+function makeVehicleMesh(){
+  const v=[],parts=[],paint=[.30,.39,.44],dark=[.13,.16,.17],rubber=[.10,.11,.11],metal=[.47,.49,.50],seat=[.20,.22,.23],trim=[.66,.68,.65];
+  const box=(x,y,z,w,h,d,color)=>parts.push({x,y,z,w,h,d,color,solid:false,grid:false});
+  const tri=(out,a,b,c,col,mat=11)=>{const n=avUnit(avCross(avSub(b,a),avSub(c,a)));for(const p of [a,b,c])out.push(...p,...n,...col,mat)};
+  function hull(rings){
+    const points=rings.map(([z,w,b,t])=>[[-w*.86,b,z],[w*.86,b,z],[w,b+.13,z],[w,t-.08,z],[w*.82,t,z],[-w*.82,t,z],[-w,t-.08,z],[-w,b+.13,z]]);
+    for(let i=0;i<points.length-1;i++)for(let j=0;j<8;j++){const k=(j+1)%8,A=points[i][j],B=points[i][k],C=points[i+1][j],D=points[i+1][k];tri(v,A,B,D,paint,5);tri(v,A,D,C,paint,5)}
+    for(const i of [0,points.length-1]){const p=points[i],c=[0,(p[0][1]+p[4][1])/2,p[0][2]];for(let j=0;j<8;j++)i===0?tri(v,c,p[(j+1)%8],p[j],paint,5):tri(v,c,p[j],p[(j+1)%8],paint,5)}
+  }
+  hull([[-2.07,.78,.30,.67],[-1.68,.91,.25,.79],[-.92,.93,.27,.76],[.55,.93,.28,.74],[1.57,.91,.27,.68],[2.06,.78,.33,.57]]);
+  box(-.79,.76,-.79,1.58,.075,1.30,dark);box(-.83,.78,-.78,.12,.31,1.38,paint);box(.71,.78,-.78,.12,.31,1.38,paint);
+  box(-.76,.81,.52,1.52,.22,.43,dark);box(-.73,1.03,.56,1.46,.065,.35,seat);box(-.66,.92,.43,1.32,.08,.10,trim);
+  for(const x of [-.39,.39]){
+    box(x-.23,.80,-.63,.46,.12,.55,seat);box(x-.23,.92,-.68,.46,.42,.14,seat);box(x-.15,1.34,-.68,.30,.14,.13,seat);
+  }
+  function beam(a,b,w,d,col){
+    const t=avUnit(avSub(b,a)),u=avUnit(avCross(t,Math.abs(t[1])>.95?[1,0,0]:[0,1,0])),q=avCross(t,u);
+    const ring=p=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>avAdd(p,avAdd(avScale(u,i*w/2),avScale(q,j*d/2))));
+    const A=ring(a),B=ring(b);
+    for(let i=0;i<4;i++){const j=(i+1)%4;tri(v,A[i],A[j],B[j],col,5);tri(v,A[i],B[j],B[i],col,5)}
+    tri(v,A[0],A[2],A[1],col,5);tri(v,A[0],A[3],A[2],col,5);tri(v,B[0],B[1],B[2],col,5);tri(v,B[0],B[2],B[3],col,5);
+  }
+  for(const side of [-1,1]){
+    beam([side*.79,1.03,.78],[side*.65,1.54,.24],.075,.085,paint);beam([side*.79,1.02,-.77],[side*.65,1.54,-.55],.09,.10,paint);
+    beam([side*.65,1.54,-.55],[side*.65,1.54,.24],.08,.08,dark);
+    box(side*.94-.08,1.04,.40,.16,.07,.22,dark);box(side*.64-.14,.51,1.96,.28,.10,.10,[.83,.85,.78]);box(side*.65-.13,.54,-2.075,.26,.10,.065,[.65,.15,.12]);
+  }
+  box(-.65,1.52,-.55,1.30,.07,.79,paint);
+  box(-.59,1.05,.57,.42,.14,.17,dark);box(-.55,1.08,.54,.34,.078,.022,[.18,.29,.30]);box(-.10,.87,-.40,.20,.18,.83,dark);box(-.065,1.05,.04,.13,.07,.12,metal);
+  for(let i=0;i<5;i++)box(.02+i*.07,1.04,.54,.045,.035,.015,metal);
+  for(const x of [-.53,-.25]){box(x,1.10,.516,.07,.015,.018,trim);box(x+.023,1.085,.514,.012,.045,.018,[.72,.23,.15])}
+  v.push(...buildMesh(parts));
+  const wheel=[],steering=[],N=24;
+  const rings=[[-.12,.265],[-.115,.31],[-.075,.33],[.075,.33],[.115,.31],[.12,.265]];
+  const pt=(x,r,t)=>[x,r*Math.cos(t),r*Math.sin(t)];
+  for(let j=0;j<rings.length-1;j++)for(let i=0;i<N;i++){
+    const a=i*2*Math.PI/N,b=(i+1)*2*Math.PI/N,[x,r]=rings[j],[X,R]=rings[j+1],A=pt(x,r,a),B=pt(x,r,b),C=pt(X,R,a),D=pt(X,R,b);
+    tri(wheel,A,B,D,rubber,13);tri(wheel,A,D,C,rubber,13);
+  }
+  for(const side of [-1,1])for(let i=0;i<N;i++){
+    const a=i*2*Math.PI/N,b=(i+1)*2*Math.PI/N,x=side*.121,A=pt(x,.265,a),B=pt(x,.265,b),C=[x,0,0];const col=i%4===0?dark:metal;
+    if(side===1)tri(wheel,C,A,B,col,5);else tri(wheel,C,B,A,col,5);
+  }
+  const tor=(a,b)=>[(.17+.024*Math.cos(b))*Math.cos(a),(.17+.024*Math.cos(b))*Math.sin(a),.024*Math.sin(b)];
+  for(let i=0;i<32;i++)for(let j=0;j<8;j++){
+    const a=i*2*Math.PI/32,b=(i+1)*2*Math.PI/32,c=j*2*Math.PI/8,d=(j+1)*2*Math.PI/8;
+    tri(steering,tor(a,c),tor(b,c),tor(b,d),dark);tri(steering,tor(a,c),tor(b,d),tor(a,d),dark);
+  }
+  for(const angle of [0,Math.PI*.68,Math.PI*1.32]){
+    const u=[Math.cos(angle),Math.sin(angle),0],w=[-u[1]*.024,u[0]*.024,0],A=avAdd(avScale(u,.035),w),B=avSub(avScale(u,.035),w),C=avAdd(avScale(u,.15),w),D=avSub(avScale(u,.15),w);
+    tri(steering,A,B,C,metal);tri(steering,B,D,C,metal);tri(steering,A,C,B,metal);tri(steering,B,C,D,metal);
+  }
+  for(let j=0;j<24;j++){const a=j*2*Math.PI/24,b=(j+1)*2*Math.PI/24;tri(steering,[0,0,-.027],[.065*Math.cos(b),.065*Math.sin(b),-.027],[.065*Math.cos(a),.065*Math.sin(a),-.027],dark)}
+  return {body:new Float32Array(v),wheel:new Float32Array(wheel),steering:new Float32Array(steering)};
+}
+const vehicleMesh=makeVehicleMesh(),vehicleBuffer=gl.createBuffer();
+const vehicleVertices=new Float32Array(vehicleMesh.body.length+4*vehicleMesh.wheel.length+vehicleMesh.steering.length);
+function writeVehicle(c,out=vehicleVertices){
+  const cy=Math.cos(c.yaw),sy=Math.sin(c.yaw);let i=0;
+  function append(data,offset,rotation=0,spin=0,wheelAngle=0){
+    const cr=Math.cos(rotation),sr=Math.sin(rotation),cs=Math.cos(spin),ss=Math.sin(spin),cw=Math.cos(wheelAngle),sw=Math.sin(wheelAngle);
+    const transform=(x,y,z)=>{const X=x*cw-y*sw,Y0=x*sw+y*cw,Y=Y0*cs-z*ss,Z=Y0*ss+z*cs;return [X*cr-Z*sr,Y,X*sr+Z*cr]};
+    for(let j=0;j<data.length;j+=30)for(const k of [0,20,10]){
+      const a=j+k,p=transform(data[a],data[a+1],data[a+2]),n=transform(data[a+3],data[a+4],data[a+5]),x=p[0]+offset[0],y=p[1]+offset[1],z=p[2]+offset[2];
+      out[i++]=c.x+cy*x-sy*z;out[i++]=y;out[i++]=c.z-sy*x-cy*z;
+      out[i++]=cy*n[0]-sy*n[2];out[i++]=n[1];out[i++]=-sy*n[0]-cy*n[2];for(let q=6;q<10;q++)out[i++]=data[a+q];
+    }
+  }
+  append(vehicleMesh.body,[0,0,0]);
+  for(const side of [-1,1])for(const z of [-1.27,1.27])append(vehicleMesh.wheel,[side*.89,.33,z],z>0?c.steer:0,c.wheel);
+  append(vehicleMesh.steering,[-.39,1.14,.43],0,0,-c.steer*2.5);
+  return i;
+}
+function drawVehicle(c){
+  const used=writeVehicle(c);bindGeometry(vehicleBuffer);gl.bufferData(gl.ARRAY_BUFFER,vehicleVertices.subarray(0,used),gl.DYNAMIC_DRAW);
+  gl.uniform4f(locations.body,c.x,0,c.z,c.yaw);gl.uniform1f(locations.character,1);gl.drawArrays(gl.TRIANGLES,0,used/10);gl.uniform1f(locations.character,0);
+}
+
 const keys=new Set();let jumpQueued=false,active=false,dragMode=false,dragging=false,accumulator=0;
-function clearInput(){keys.clear();jumpQueued=false;accumulator=0;Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});stepOffset=0}
+function clearInput(){Object.assign(previousCar,car);keys.clear();jumpQueued=false;accumulator=0;Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});stepOffset=0}
 function pause(){if(!active&&!menu.hidden)return;active=false;dragging=false;clearInput();menu.hidden=false;hud.hidden=true;document.getElementById('startLabel').textContent='Resume';document.getElementById('menuTitle').textContent='Paused';if(!start.disabled)start.focus({preventScroll:true})}
 function resume(){if(active)return;active=true;clearInput();menu.hidden=true;hud.hidden=false}
+document.getElementById('parkMode').addEventListener('click',()=>chooseMode('parkour'));
+document.getElementById('driveMode').addEventListener('click',()=>chooseMode('racing'));
 start.addEventListener('click',async()=>{error.style.display='none';try{if(!canvas.requestPointerLock)throw new Error('Pointer lock unavailable');await canvas.requestPointerLock();}catch(e){dragMode=true;resume()}});
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas){dragMode=false;resume()}else if(!dragMode)pause()});
 document.addEventListener('pointerlockerror',()=>{dragMode=true;resume()});
 window.addEventListener('blur',()=>{if(document.pointerLockElement===canvas)document.exitPointerLock();pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
-document.addEventListener('keydown',e=>{if(!active)return;if(['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','ControlLeft','ControlRight','KeyR','Escape'].includes(e.code))e.preventDefault();if(e.code==='Escape'){if(document.pointerLockElement===canvas)document.exitPointerLock();pause();return}if(e.code==='KeyR'&&!e.repeat)reset();if(e.code==='Space'&&!e.repeat)jumpQueued=true;keys.add(e.code)});
+document.addEventListener('keydown',e=>{if(!active)return;if(['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','ControlLeft','ControlRight','KeyR','Escape'].includes(e.code))e.preventDefault();if(e.code==='Escape'){if(document.pointerLockElement===canvas)document.exitPointerLock();pause();return}if(e.code==='KeyR'&&!e.repeat){if(gameMode==='racing')resetCar();else reset()}if(e.code==='Space'&&!e.repeat&&gameMode==='parkour')jumpQueued=true;keys.add(e.code)});
 document.addEventListener('keyup',e=>keys.delete(e.code));
 canvas.addEventListener('pointerdown',e=>{if(active&&dragMode){dragging=true;canvas.setPointerCapture(e.pointerId)}});
 canvas.addEventListener('pointerup',()=>dragging=false);canvas.addEventListener('pointercancel',()=>dragging=false);
-document.addEventListener('mousemove',e=>{if(!active||(!dragging&&document.pointerLockElement!==canvas))return;player.yaw-=e.movementX*.0022;player.pitch=Math.max(-1.52,Math.min(1.52,player.pitch-e.movementY*.0022))});
-function step(dt){Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});const input={x:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),z:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),crouch:keys.has('ControlLeft')||keys.has('ControlRight'),jump:jumpQueued};jumpQueued=false;stepOffset-=simulate(player,input,nearbyBoxes(player.x,player.z),dt);if(player.y<-15||player.x<bounds.minX-8||player.x>bounds.maxX+8||player.z<bounds.minZ-8||player.z>bounds.maxZ+8)reset()}
+document.addEventListener('mousemove',e=>{if(!active||(!dragging&&document.pointerLockElement!==canvas))return;if(gameMode==='racing'){car.look=avClamp(car.look-e.movementX*.0022,-1.15,1.15);car.pitch=avClamp(car.pitch-e.movementY*.0022,-.8,.45);return}player.yaw-=e.movementX*.0022;player.pitch=Math.max(-1.52,Math.min(1.52,player.pitch-e.movementY*.0022))});
+function step(dt){if(gameMode==='racing'){Object.assign(previousCar,car);driveStep(car,carInput(),dt,nearbyBoxes,bounds);return}Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});const input={x:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),z:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),crouch:keys.has('ControlLeft')||keys.has('ControlRight'),jump:jumpQueued};jumpQueued=false;stepOffset-=simulate(player,input,nearbyBoxes(player.x,player.z),dt);if(player.y<-15||player.x<bounds.minX-8||player.x>bounds.maxX+8||player.z<bounds.minZ-8||player.z>bounds.maxZ+8)reset()}
 function multiply(a,b){const out=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)out[c*4+r]+=a[k*4+r]*b[c*4+k];return out}
 function perspective(fov,aspect,near,far){const f=1/Math.tan(fov/2);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)/(near-far),-1,0,0,2*far*near/(near-far),0])}
 function camera(x,y,z,yaw,pitch,roll=0){
@@ -1203,7 +1355,7 @@ function camera(x,y,z,yaw,pitch,roll=0){
   return new Float32Array([r[0],u[0],b[0],0,r[1],u[1],b[1],0,r[2],u[2],b[2],0,dot(r),dot(u),dot(b),1]);
 }
 function resize(){const scale=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.round(canvas.clientWidth*scale)),h=Math.max(1,Math.round(canvas.clientHeight*scale));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}}
-function render(elapsed){resize();const alpha=active?Math.min(1,accumulator/fixed):1;const mix=(a,b)=>a+(b-a)*alpha;stepOffset*=Math.exp(-18*elapsed);
+function render(elapsed){resize();if(gameMode==='racing'){renderDriving(elapsed);return}const alpha=active?Math.min(1,accumulator/fixed):1;const mix=(a,b)=>a+(b-a)*alpha;stepOffset*=Math.exp(-18*elapsed);
   const targetEye=player.crouched?.9:1.62;
   const wall=player.wallRun;
   const targetRoll=active&&wall?-.105*(wall.nx*Math.cos(player.yaw)-wall.nz*Math.sin(player.yaw)):0;
@@ -1213,8 +1365,17 @@ function render(elapsed){resize();const alpha=active?Math.min(1,accumulator/fixe
   let eyeY=feet+eyeHeight+stepOffset*alpha;
   for(const b of nearbyBoxes(eyeX,eyeZ,2)){if(eyeX>b.x-.10&&eyeX<b.x+b.w+.10&&eyeZ>b.z-.10&&eyeZ<b.z+b.d+.10&&b.y>feet+.5&&b.y<feet+1.85)eyeY=Math.min(eyeY,b.y-.10)}
   const eye=[eyeX,eyeY,eyeZ];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.12,135),camera(...eye,player.yaw,player.pitch,cameraRoll));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.uniform1f(locations.character,0);bindGeometry(buffer);for(const batch of renderWorld.batches)if(visibleBatch(batch,vp))gl.drawArrays(gl.TRIANGLES,batch.first,batch.count);if(active)drawAvatar(player,elapsed,[eyeX,feet,eyeZ])}
+function renderDriving(elapsed){
+  const t=active?Math.min(1,accumulator/fixed):1,c={...car,x:previousCar.x+(car.x-previousCar.x)*t,z:previousCar.z+(car.z-previousCar.z)*t,yaw:previousCar.yaw+(car.yaw-previousCar.yaw)*t};
+  const k=1-Math.exp(-8*elapsed),speed=Math.hypot(c.vx,c.vz);
+  driveRoll+=(avClamp(-c.yawRate*speed*.012,-.07,.07)-driveRoll)*k;drivePitch+=(avClamp(-c.accel*.006,-.05,.05)-drivePitch)*k;
+  const cos=Math.cos(c.yaw),sin=Math.sin(c.yaw),eye=[c.x-.39*cos-.01*sin,1.36,c.z+.39*sin-.01*cos];
+  const vp=multiply(perspective(Math.PI*.47,canvas.width/canvas.height,.055,135),camera(...eye,c.yaw+c.look,c.pitch+drivePitch,driveRoll));
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.uniform1f(locations.character,0);bindGeometry(buffer);
+  for(const batch of renderWorld.batches)if(visibleBatch(batch,vp))gl.drawArrays(gl.TRIANGLES,batch.first,batch.count);drawVehicle(c);
+}
 let previous=performance.now(),lastHud=0;const fixed=1/120;
-function frame(now){const elapsed=Math.min(.1,(now-previous)/1000);previous=now;if(active){accumulator+=elapsed;while(accumulator>=fixed){step(fixed);accumulator-=fixed}if(now-lastHud>100){speedLabel.textContent=Math.hypot(player.vx,player.vz).toFixed(1);document.getElementById('hint').textContent=dragMode?'Drag to look / R Reset / Esc Pause':'R Reset / Esc Pause';lastHud=now}}render(elapsed);requestAnimationFrame(frame)}
+function frame(now){const elapsed=Math.min(.1,(now-previous)/1000);previous=now;if(active){accumulator+=elapsed;while(accumulator>=fixed){step(fixed);accumulator-=fixed}if(now-lastHud>100){if(gameMode==='racing'){speedLabel.textContent=(Math.hypot(car.vx,car.vz)*3.6).toFixed(0);const gate=gates[car.gate],bearing=Math.atan2(-(gate.x-car.x),-(gate.z-car.z))-car.yaw,turn=Math.atan2(Math.sin(bearing),Math.cos(bearing));document.getElementById('raceInfo').textContent='Lap '+(car.laps+1)+' · '+car.lapTime.toFixed(1)+' s\nCheckpoint '+(car.gate+1)+' / '+gates.length+(car.best?'\nBest '+car.best.toFixed(1)+' s':'');document.getElementById('hint').textContent=(Math.abs(turn)<.25?'Ahead':turn>0?'Left':'Right')+' · '+Math.round(Math.hypot(car.x-gate.x,car.z-gate.z))+' m / R Reset / Esc Pause'}else{speedLabel.textContent=Math.hypot(player.vx,player.vz).toFixed(1);document.getElementById('hint').textContent=dragMode?'Drag to look / R Reset / Esc Pause':'R Reset / Esc Pause'}lastHud=now}}render(elapsed);requestAnimationFrame(frame)}
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();error.textContent='Graphics context lost. Reload to restart.';error.style.display='block';start.disabled=true});
 requestAnimationFrame(frame);
 </script>
