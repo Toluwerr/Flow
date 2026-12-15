@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div><div id="raceInfo" hidden></div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.3.0</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.3.1</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div id="modeSelect" aria-label="Game mode"><button id="parkMode" aria-pressed="true">Parkour</button><button id="driveMode" aria-pressed="false">Racing</button><button id="flightMode" aria-pressed="false">Flight</button></div>
     <div class="controls" id="parkControls">
@@ -58,7 +58,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
       <span>Reset</span><div class="keyset"><kbd>R</kbd></div>
       <span>Pause</span><div class="keyset"><kbd>Esc</kbd></div>
     </div>
-    <div class="controls" id="driveControls" hidden><span>Accelerate / brake / reverse</span><div class="keyset"><kbd>W</kbd><kbd>S</kbd></div><span>Steer</span><div class="keyset"><kbd>A</kbd><kbd>D</kbd></div><span>Handbrake</span><div class="keyset"><kbd>Space</kbd></div><span>Look</span><div class="keyset"><kbd>Mouse</kbd></div><span>Reset / pause</span><div class="keyset"><kbd>R</kbd><kbd>Esc</kbd></div></div>
+    <div class="controls" id="driveControls" hidden><span>Accelerate / brake / reverse</span><div class="keyset"><kbd>W</kbd><kbd>S</kbd></div><span>Steer</span><div class="keyset"><kbd>A</kbd><kbd>D</kbd></div><span>Handbrake</span><div class="keyset"><kbd>Space</kbd></div><span>Camera view</span><div class="keyset"><kbd>C</kbd></div><span>Look</span><div class="keyset"><kbd>Mouse</kbd></div><span>Reset / pause</span><div class="keyset"><kbd>R</kbd><kbd>Esc</kbd></div></div>
     <div class="controls" id="flightControls" hidden><span>Power up / down</span><div class="keyset"><kbd>W</kbd><kbd>S</kbd></div><span>Turn</span><div class="keyset"><kbd>A</kbd><kbd>D</kbd></div><span>Climb / descend</span><div class="keyset"><kbd>↑</kbd><kbd>↓</kbd></div><span>Brake</span><div class="keyset"><kbd>Space</kbd></div><span>Camera view</span><div class="keyset"><kbd>C</kbd></div><span>Reset / pause</span><div class="keyset"><kbd>R</kbd><kbd>Esc</kbd></div></div>
     <button id="start"><span id="startLabel">Play</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
     <p id="error" role="alert"></p>
@@ -845,12 +845,12 @@ function legKnee(hip,ankle,side){
 }
 function bodyPose(p,s){
   const crouch=s.crouch,slide=s.slide,air=s.air,reach=s.reach,wall=s.wall;
-  const bob=.012*s.gait*Math.cos(s.phase*2)-s.landing;
+  const bob=.010*s.gait*Math.cos(s.phase*2)-s.landing;
   const sway=.014*s.gait*Math.sin(s.phase);
-  const pelvisY=.88-.43*crouch-.13*slide+bob;
+  const pelvisY=.86-.43*crouch-.13*slide+bob;
   const hipZ=-.115-.045*slide;
-  const shoulderY=1.39-.61*crouch-.11*slide+bob;
-  const shoulderZ=-.10+.12*crouch+.08*s.sprint+.09*reach;
+  const shoulderY=1.38-.61*crouch-.11*slide+bob;
+  const shoulderZ=-.10+.12*crouch+.12*s.sprint+.09*reach;
   const pelvis=[sway,pelvisY,hipZ],chest=[-sway*.6,shoulderY,shoulderZ];
   const legs=[],arms=[];
   for(const side of [-1,1]){
@@ -867,12 +867,12 @@ function bodyPose(p,s){
     const knee=legKnee(hip,ankle,side);
     legs.push({hip,knee,ankle,side});
     const shoulder=[-sway*.6+side*.207,shoulderY-.025,shoulderZ+side*.024*Math.sin(s.phase)*s.gait];
-    const pump=-Math.sin(phase-.28)*gait;
-    const upperAngle=.08+pump*(.46+.16*s.sprint),flex=.48+gait*(.50+.14*s.sprint)+.12*pump;
+    const pump=-Math.sin(phase-.12)*gait;
+    const upperAngle=.04+pump*(.50+.18*s.sprint),flex=.40+gait*(.62+.18*s.sprint)+.15*pump;
     let elbow=avAdd(shoulder,[side*(.045+.025*s.sprint),-.305*Math.cos(upperAngle),.305*Math.sin(upperAngle)]);
     const foreAngle=upperAngle+flex;
     let wrist=avAdd(elbow,[-side*(.022+.035*gait*(.5+.5*pump)),-.265*Math.cos(foreAngle),.265*Math.sin(foreAngle)]);
-    wrist[0]+=-side*.055*Math.max(0,pump)*gait+side*.009*Math.sin(phase)*gait;
+    wrist[0]+=-side*.045*Math.max(0,pump)*gait+side*.012*Math.sin(phase)*gait;
     wrist[1]+=.018*gait*Math.sin(phase);
     const lookUp=avClamp(p.pitch,0,.6),lookDown=avClamp(-p.pitch,0,1.5);
     wrist[1]+=.035*lookUp-.035*lookDown;
@@ -932,9 +932,9 @@ function writeBodyMesh(p,s,origin,out=bodyVertices){
     }
   }
   const [px,py,pz]=pose.pelvis,[cx,cy2,cz]=pose.chest;
-  tube([[[0,py-.12,pz],.135,.09],[[0,py-.045,pz],.185,.117],[[0,py+.055,pz],.187,.114],[[0,py+.12,pz],.158,.104]],18,m.pants,11);
-  tube([[[0,py+.065,pz],.177,.115],[[0,py+.16,pz+.015],.166,.108],[[0,py+(cy2-py)*.56,(pz+cz)/2],.184,.123],[[0,cy2-.095,cz],.225,.128],[[0,cy2+.012,cz],.207,.10],[[0,cy2+.065,cz-.012],.105,.070]],22,m.jacket,11);
-  tube([[[0,py+.065,pz],.181,.118],[[0,py+.098,pz],.179,.116]],18,m.seam,11);
+  tube([[[px,py-.12,pz],.135,.09],[[px,py-.045,pz],.185,.117],[[px,py+.055,pz],.187,.114],[[px,py+.12,pz],.158,.104]],18,m.pants,11);
+  tube([[[px,py+.065,pz],.177,.115],[[px,py+.16,pz+.015],.166,.108],[[px*.55+cx*.45,py+(cy2-py)*.42,(pz+cz)/2],.183,.120],[[cx,cy2-.15,cz-.015],.211,.128],[[cx,cy2-.075,cz],.225,.128],[[cx,cy2+.012,cz],.207,.10],[[cx,cy2+.065,cz-.012],.105,.070]],22,m.jacket,11);
+  tube([[[px,py+.065,pz],.181,.118],[[px,py+.098,pz],.179,.116]],18,m.seam,11);
   for(const leg of pose.legs){
     const {hip,knee,ankle,side}=leg;
     const thighMid=avMix(hip,knee,.44),calfMid=avMix(knee,ankle,.45);
@@ -1257,11 +1257,11 @@ function simulate(p,input,boxes,dt){
 
 const driveSpawn={x:-96,z:54,yaw:-Math.PI/2};
 const gates=[{x:117,z:54},{x:117,z:-76},{x:-119,z:-76},{x:-119,z:54},{x:-100,z:54}];
-function newCar(){return {...driveSpawn,vx:0,vz:0,steer:0,yawRate:0,wheel:0,accel:0,lateral:0,gear:1,rpm:850,shift:0,bodyRoll:0,bodyPitch:0,reverseWait:0,look:0,pitch:-.04,lapTime:0,best:0,laps:0,gate:0}}
+function newCar(){return {...driveSpawn,vx:0,vz:0,steer:0,yawRate:0,wheel:0,accel:0,lateral:0,gear:1,rpm:850,shift:0,bodyRoll:0,bodyPitch:0,reverseWait:0,chase:false,look:0,pitch:-.04,lapTime:0,best:0,laps:0,gate:0}}
 const car=newCar(),previousCar={...car};
 let gameMode='parkour',driveRoll=0,drivePitch=0;
 function carCollision(x,z,yaw,colliders){
-  const r=[Math.cos(yaw),-Math.sin(yaw)],f=[-Math.sin(yaw),-Math.cos(yaw)],hw=.96,hl=2.12;
+  const r=[Math.cos(yaw),-Math.sin(yaw)],f=[-Math.sin(yaw),-Math.cos(yaw)],hw=1.03,hl=2.20;
   for(const b of colliders){
     if(b.y+b.h<=.12||b.y>=1.54)continue;
     const dx=b.x+b.w/2-x,dz=b.z+b.d/2-z,bx=b.w/2,bz=b.d/2;
@@ -1357,107 +1357,115 @@ function chooseMode(mode){
   if(flying)resetPlane();else if(driving)resetCar();else reset();
 }
 function carInput(){return {throttle:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),steer:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),handbrake:keys.has('Space')}}
+
 function makeVehicleMesh(){
-  const v=[],parts=[],paint=[.70,.055,.035],dark=[.075,.082,.087],rubber=[.10,.11,.11],metal=[.47,.49,.50],seat=[.20,.22,.23],trim=[.66,.68,.65];
-  const box=(x,y,z,w,h,d,color)=>parts.push({x,y,z,w,h,d,color,solid:false,grid:false});
-  const leather=[.105,.12,.13],stitch=[.35,.38,.38],screen=[.045,.075,.085];
+  const v=[],paint=[.69,.036,.024],dark=[.065,.075,.079],carbon=[.038,.043,.046],rubber=[.085,.09,.09],metal=[.48,.51,.53],trim=[.68,.69,.66],leather=[.13,.105,.096],light=[.92,.92,.86],red=[.92,.065,.04];
   const tri=(out,a,b,c,col,mat=11)=>{const n=avUnit(avCross(avSub(b,a),avSub(c,a)));for(const p of [a,b,c])out.push(...p,...n,...col,mat)};
-  function hull(rings){
-    const points=rings.map(([z,w,b,t])=>[[-w*.86,b,z],[w*.86,b,z],[w,b+.13,z],[w,t-.08,z],[w*.82,t,z],[-w*.82,t,z],[-w,t-.08,z],[-w,b+.13,z]]);
-    for(let i=0;i<points.length-1;i++)for(let j=0;j<8;j++){const k=(j+1)%8,A=points[i][j],B=points[i][k],C=points[i+1][j],D=points[i+1][k];tri(v,A,B,D,paint,5);tri(v,A,D,C,paint,5)}
-    for(const i of [0,points.length-1]){const p=points[i],c=[0,(p[0][1]+p[4][1])/2,p[0][2]];for(let j=0;j<8;j++)i===0?tri(v,c,p[(j+1)%8],p[j],paint,5):tri(v,c,p[j],p[(j+1)%8],paint,5)}
-  }
-  const profile=[[-2.10,.77,.28,.64],[-2.03,.87,.23,.73],[-1.78,.96,.21,.80],[-1.36,1.00,.20,.85],[-.94,.96,.21,.78],[-.35,.91,.22,.69],[.56,.92,.22,.66],[1.15,.98,.21,.68],[1.62,.96,.22,.60],[1.98,.86,.25,.47],[2.10,.76,.29,.43]];
-  hull(profile);
-  const carbon=[.045,.048,.052],led=[.90,.91,.87],red=[.94,.12,.055];
-  function quad(a,b,c,d,col,mat=11,normal=[0,1,0]){
-    if(avDot(avCross(avSub(b,a),avSub(c,a)),normal)<0){tri(v,a,c,b,col,mat);tri(v,a,d,c,col,mat)}
+  function quad(a,b,c,d,col,mat=11,n=null){
+    if(n&&avDot(avCross(avSub(b,a),avSub(c,a)),n)<0){tri(v,a,c,b,col,mat);tri(v,a,d,c,col,mat)}
     else{tri(v,a,b,c,col,mat);tri(v,a,c,d,col,mat)}
   }
-  function hoodHeight(z){
-    let k=0;while(k<profile.length-2&&profile[k+1][0]<z)k++;
-    const a=profile[k],b=profile[k+1],t=avClamp((z-a[0])/(b[0]-a[0]),0,1);
-    return a[3]+(b[3]-a[3])*t;
+  function interpolate(rows,z,j){
+    let i=0;while(i<rows.length-2&&z>rows[i+1][0])i++;
+    const a=rows[Math.max(0,i-1)][j],b=rows[i][j],c=rows[i+1][j],d=rows[Math.min(rows.length-1,i+2)][j],t=avClamp((z-rows[i][0])/(rows[i+1][0]-rows[i][0]),0,1);
+    return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);
+  }
+  const profile=[[-2.17,.77,.56],[-2.04,.92,.70],[-1.72,1.00,.80],[-1.30,1.02,.83],[-.82,.96,.74],[-.35,.90,.68],[.20,.90,.66],[.75,.95,.66],[1.28,1.00,.67],[1.75,.94,.56],[2.06,.83,.43],[2.17,.70,.36]];
+  function bodyPoint(z,t,side){
+    const width=interpolate(profile,z,1),top=interpolate(profile,z,2);
+    const arch=Math.max(0,...[-1.29,1.29].map(center=>{const d=Math.abs(z-center)/.405;return d<1?.34+.37*Math.sqrt(1-d*d):0}));
+    const base=Math.max(.17,arch);
+    const outer=width*(.94+.06*Math.sin(t*Math.PI));
+    const x=outer*Math.sin(t*Math.PI/2);
+    const y=top-.085*Math.pow(Math.sin(t*Math.PI/2),2);
+    return [side*x, y+(base-y)*Math.pow(t,7),z];
+  }
+  function smoothPatch(fn,nu,nv,col,mat,normalHint){
+    const verts=[];
+    for(let i=0;i<=nu;i++){
+      const row=[];
+      for(let j=0;j<=nv;j++){
+        const u=i/nu,t=j/nv,p=fn(u,t);
+        const du=avSub(fn(Math.min(1,u+.0002),t),fn(Math.max(0,u-.0002),t));
+        const dv=avSub(fn(u,Math.min(1,t+.0002)),fn(u,Math.max(0,t-.0002)));
+        let n=avUnit(avCross(du,dv),normalHint);
+        if(avDot(n,normalHint)<0)n=avScale(n,-1);
+        row.push({p,n});
+      }
+      verts.push(row);
+    }
+    function emit(a,b,c){if(avDot(avCross(avSub(b.p,a.p),avSub(c.p,a.p)),a.n)<0)[b,c]=[c,b];for(const x of [a,b,c])v.push(...x.p,...x.n,...col,mat)}
+    for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){const A=verts[i][j],B=verts[i+1][j],C=verts[i+1][j+1],D=verts[i][j+1];emit(A,B,C);emit(A,C,D)}
   }
   for(const side of [-1,1]){
-    const X=x=>side*x,P=(x,z,offset=.009)=>[X(x),hoodHeight(z)+offset,z];
-    for(const [a,b] of [[1.49,1.62],[1.62,1.80],[1.80,1.98],[1.98,2.045]]){
-      const start=(a-1.49)/.555,end=(b-1.49)/.555;
-      quad(P(.68-.23*start,a),P(.79-.22*start,a),P(.79-.22*end,b),P(.68-.23*end,b),carbon,11);
-      quad(P(.71-.23*start,a,.013),P(.754-.22*start,a,.013),P(.754-.22*end,b,.013),P(.71-.23*end,b,.013),led,0);
+    smoothPatch((u,t)=>bodyPoint(-2.17+4.34*u,t,side),108,16,paint,14,[side*.35,1,0]);
+    for(const center of [-1.29,1.29]){
+      smoothPatch((u,t)=>{
+        const a=Math.PI*u,z=center+.407*Math.cos(a),y=.34+.373*Math.sin(a),x=interpolate(profile,z,1)*(.94-.09*t);
+        return [side*x,y+.02*t,z];
+      },36,3,carbon,13,[side,0,0]);
     }
-    quad([X(.930),.31,-.68],[X(.980),.46,-1.28],[X(.982),.64,-1.12],[X(.932),.60,-.40],carbon,11,[side,0,0]);
-    quad([X(.930),.26,-.70],[X(.935),.27,.70],[X(.96),.19,.75],[X(.97),.19,-.78],carbon,11,[side,0,0]);
-    for(const [a,b] of [[-1.76,-1.36],[-1.36,-.99]])quad(P(.40,a),P(.68,a),P(.66,b),P(.40,b),carbon,11);
-    for(let i=0;i<7;i++){
-      const z=-1.70+i*.10;
-      quad(P(.42,z,.022),P(.66,z,.022),P(.66,z+.027,.022),P(.42,z+.027,.022),dark,5);
-    }
-    const center=[X(.60),.56,-2.114];
-    for(let i=0;i<32;i++){
-      const a=i*Math.PI/16,b=(i+1)*Math.PI/16,L=(r,t)=>[center[0]+r*Math.cos(t),center[1]+r*Math.sin(t),center[2]];
-      quad(L(.095,a),L(.095,b),L(.065,b),L(.065,a),red,0,[0,0,-1]);
-    }
-    box(X(.54)-.11,.29,-2.14,.22,.055,.085,carbon);
+    smoothPatch((u,t)=>{
+      const z=-.84+1.55*u,x=interpolate(profile,z,1)-.017;
+      return [side*(x-.07*Math.sin(Math.PI*u)*Math.sin(Math.PI*t)),.24+.12*t,z];
+    },28,4,carbon,11,[side,0,0]);
+    smoothPatch((u,t)=>{
+      const z=-1.09+.68*u,x=interpolate(profile,z,1)-.005;
+      return [side*(x+.009),.40+.22*t*(1-.55*u),z];
+    },18,4,carbon,11,[side,0,0]);
+    const head=(u,t)=>{const z=1.43+.62*u,rel=.70-.25*u+.085*t;return [side*rel,interpolate(profile,z,2)-.085*Math.pow(rel/interpolate(profile,z,1),2)+.013,z]};
+    smoothPatch(head,32,5,carbon,11,[0,1,0]);
+    smoothPatch((u,t)=>{const p=head(u,.23+t*.30);p[1]+=.007;return p},28,2,light,0,[0,1,0]);
+    const center=[side*.61,.56,-2.19];
+    for(let j=0;j<48;j++){const a=j*Math.PI/24,b=(j+1)*Math.PI/24,P=(r,t)=>[center[0]+r*Math.cos(t),center[1]+r*.73*Math.sin(t),center[2]];quad(P(.125,a),P(.125,b),P(.090,b),P(.090,a),red,0,[0,0,-1]);}
+    smoothPatch((u,t)=>[side*(.93+.12*Math.sin(Math.PI*u)),.74+.12*Math.sin(Math.PI*t),.35+.21*u],20,6,paint,14,[side,1,0]);
   }
-  box(-.64,.27,2.105,1.28,.13,.04,carbon);
-  for(let i=0;i<12;i++)box(-.59+i*.102,.28,2.146,.015,.105,.012,dark);
-  box(-.80,.22,1.92,1.60,.055,.20,carbon);
-  box(-.72,.22,-2.11,1.44,.06,.15,carbon);
-  for(let i=0;i<5;i++)box(-.54+i*.27,.18,-2.10,.045,.11,.15,carbon);
-  for(let i=0;i<8;i++){
-    const z=.70+i*.14;
-    const top=hoodHeight(z);
-    quad([-.023,top+.007,z],[.023,top+.007,z],[.023,hoodHeight(z+.14)+.007,z+.14],[-.023,hoodHeight(z+.14)+.007,z+.14],paint,14);
+  for(const z of [-2.17,2.17]){
+    const sign=Math.sign(z);
+    smoothPatch((u,t)=>{const width=interpolate(profile,z,1)*.94;return [(u*2-1)*width,.18+t*(interpolate(profile,z,2)-.18),z+sign*.013*Math.sin(Math.PI*t)]},24,8,paint,14,[0,0,sign]);
+    quad([-.61,.21,z+sign*.019],[.61,.21,z+sign*.019],[.53,.34,z+sign*.019],[-.53,.34,z+sign*.019],carbon,11,[0,0,sign]);
   }
-  box(-.79,.76,-.79,1.58,.075,1.30,dark);box(-.83,.78,-.78,.12,.31,1.38,paint);box(.71,.78,-.78,.12,.31,1.38,paint);
-  box(-.76,.81,.52,1.52,.22,.43,dark);box(-.73,1.03,.56,1.46,.065,.35,seat);box(-.66,.92,.43,1.32,.08,.10,trim);
-  function dashStrip(x0,x1,y0,y1,z0,z1,col){
-    const a=[x0,y0,z0],b=[x1,y0,z0],c=[x1,y1,z1],d=[x0,y1,z1];
-    tri(v,a,c,b,col);tri(v,a,d,c,col);
-  }
-  for(let i=0;i<16;i++){
-    const l=-.73+i*.09125,r=l+.09125,center=(l+r)/2;
-    const curve=.035*Math.cos(center*2.2);
-    dashStrip(l,r,1.08+curve,1.005+curve,.92,.48,leather);
-  }
-  box(-.65,1.002,.445,1.30,.020,.026,stitch);
-  box(.04,.97,.43,.33,.145,.06,screen);
-  for(let i=0;i<4;i++)box(.07+i*.075,.995,.417,.052,.009,.013,[.24,.43,.46]);
-  for(const x of [-.70,.48]){
-    box(x,.965,.395,.18,.075,.05,dark);
-    for(let j=0;j<4;j++)box(x+.012,.976+j*.014,.384,.156,.005,.013,trim);
-  }
-  for(const x of [-.39,.39]){
-    box(x-.23,.80,-.63,.46,.12,.55,seat);box(x-.23,.92,-.68,.46,.42,.14,leather);box(x-.15,1.34,-.68,.30,.14,.13,seat);
-    for(const side of [-1,1]){box(x+side*.19-.035,.92,-.56,.07,.37,.07,seat);box(x+side*.19-.04,.92,-.51,.08,.065,.43,seat)}
-    for(let i=0;i<5;i++)box(x-.155,.96+i*.067,-.525,.31,.004,.012,stitch);
-  }
-  function beam(a,b,w,d,col){
-    const t=avUnit(avSub(b,a)),u=avUnit(avCross(t,Math.abs(t[1])>.95?[1,0,0]:[0,1,0])),q=avCross(t,u);
-    const ring=p=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>avAdd(p,avAdd(avScale(u,i*w/2),avScale(q,j*d/2))));
-    const A=ring(a),B=ring(b);
-    for(let i=0;i<4;i++){const j=(i+1)%4;tri(v,A[i],A[j],B[j],col,5);tri(v,A[i],B[j],B[i],col,5)}
-    tri(v,A[0],A[2],A[1],col,5);tri(v,A[0],A[3],A[2],col,5);tri(v,B[0],B[1],B[2],col,5);tri(v,B[0],B[2],B[3],col,5);
-  }
+  for(let i=0;i<12;i++){const x=-.52+i*.094;quad([x,.225,2.195],[x+.012,.225,2.195],[x+.012,.328,2.195],[x,.328,2.195],metal,5,[0,0,1]);}
+  const roofRows=[[-1.48,.49,.83],[-1.05,.67,1.06],[-.60,.68,1.25],[-.12,.65,1.28],[.25,.60,1.23],[.65,.50,1.03]];
   for(const side of [-1,1]){
-    beam([side*.79,1.03,.78],[side*.65,1.54,.24],.075,.085,paint);beam([side*.79,1.02,-.77],[side*.65,1.54,-.55],.09,.10,paint);
-    beam([side*.65,1.54,-.55],[side*.65,1.54,.24],.08,.08,dark);
-    beam([side*.79,1.025,.43],[side*1.005,1.04,.38],.045,.045,carbon);
-    box(side*.99-.09,1.015,.28,.18,.075,.21,paint);
-    box(side*.99-.075,1.025,.267,.15,.05,.012,[.39,.48,.53]);
+    smoothPatch((u,t)=>{
+      const z=-1.48+1.78*u,w=interpolate(roofRows,z,1),y=interpolate(roofRows,z,2);
+      return [side*w*t,y-.09*t*t,z];
+    },46,12,paint,14,[0,1,0]);
+    smoothPatch((u,t)=>{
+      const z=-1.46+.77*u,x=interpolate(roofRows,z,1),y=interpolate(roofRows,z,2);
+      return [side*(x+.15*t),y-.22*t,z];
+    },20,5,paint,14,[side,1,0]);
+    smoothPatch((u,t)=>[side*(.60+.17*u+.028*t),1.14-.37*u,.25+.55*u+.038*t],18,4,dark,11,[side,1,0]);
+    smoothPatch((u,t)=>[side*(.77-.05*t),.74+.05*t,-.74+1.54*u],25,3,leather,11,[0,1,0]);
   }
-  box(-.65,1.52,-.55,1.30,.07,.79,paint);
-  box(-.61,1.51,-.52,1.22,.009,.72,leather);
-  beam([-.65,1.53,.24],[.65,1.53,.24],.06,.065,dark);
-  beam([-.79,1.035,.78],[.79,1.035,.78],.05,.06,dark);
-  box(-.12,1.425,.23,.24,.065,.04,dark);box(-.10,1.434,.220,.20,.047,.01,[.37,.44,.46]);
-  box(-.035,1.49,.24,.07,.045,.06,dark);
-  box(-.59,1.05,.57,.42,.14,.17,dark);box(-.55,1.08,.54,.34,.078,.022,[.045,.075,.085]);
-  for(const x of [-.49,-.30]){for(let j=0;j<20;j++){const a=j*Math.PI*2/20,b=(j+1)*Math.PI*2/20,p=(r,t)=>[x+Math.cos(t)*r,1.12+Math.sin(t)*r,.515];tri(v,p(.049,a),p(.049,b),p(.043,b),trim,5);tri(v,p(.049,a),p(.043,b),p(.043,a),trim,5)}}box(-.10,.87,-.40,.20,.18,.83,dark);box(-.065,1.05,.04,.13,.07,.12,metal);
-  for(let i=0;i<5;i++)box(.02+i*.07,1.04,.54,.045,.035,.015,metal);
-  for(const x of [-.53,-.25]){box(x,1.10,.516,.07,.015,.018,trim);box(x+.023,1.085,.514,.012,.045,.018,[.72,.23,.15])}
-  v.push(...buildMesh(parts));
+  smoothPatch((u,t)=>[(u*2-1)*.60,1.225-.08*Math.pow(u*2-1,2)-.025*t,.23+.085*t],28,4,dark,11,[0,1,0]);
+  smoothPatch((u,t)=>[(u*2-1)*.77,.77+.025*Math.sin(Math.PI*u)-.018*t,.77+.12*t],30,4,dark,11,[0,1,0]);
+  smoothPatch((u,t)=>{
+    const x=(u*2-1)*.755,front=.82,back=.39,z=front+(back-front)*t;
+    return [x,.80+.075*Math.sin(Math.PI*t)+.038*Math.cos(x*2.6),z];
+  },38,13,leather,11,[0,1,0]);
+  smoothPatch((u,t)=>{
+    const x=(u*2-1)*.74;
+    return [x,.80-.17*t+.032*Math.cos(x*2.6),.39-.045*Math.sin(t*Math.PI)];
+  },38,8,dark,11,[0,0,-1]);
+  smoothPatch((u,t)=>[-.39+.26*Math.sin((u-.5)*Math.PI),.855+.13*Math.sin(Math.PI*u)*Math.sin(Math.PI*t),.40+.20*t],32,8,carbon,11,[0,1,0]);
+  for(const x of [-.49,-.29]){
+    for(let j=0;j<40;j++){
+      const a=j*Math.PI/20,b=(j+1)*Math.PI/20,P=(r,t,z=.395)=>[x+r*Math.cos(t),.86+r*Math.sin(t),z];
+      quad(P(.073,a),P(.073,b),P(.064,b),P(.064,a),metal,5,[0,0,-1]);
+      const q=a+.04;quad(P(.058,a,.391),P(.058,q,.391),P(.049,q,.391),P(.049,a,.391),light,0,[0,0,-1]);
+    }
+  }
+  smoothPatch((u,t)=>[(u*2-1)*.17,.67+.045*Math.sin(Math.PI*u),-.46+.85*t],14,18,carbon,11,[0,1,0]);
+  for(const side of [-1,1]){
+    const x=side*.39;
+    smoothPatch((u,t)=>[x+(u*2-1)*.22,.64+.065*Math.pow(Math.abs(u*2-1),3)+.025*Math.sin(Math.PI*t),-.55+.60*t],22,16,leather,11,[0,1,0]);
+    smoothPatch((u,t)=>[x+(u*2-1)*(.23-.055*t),.68+.46*t,-.56-.14*t+.04*Math.pow(Math.abs(u*2-1),2)],22,18,leather,11,[0,0,1]);
+  }
+  for(const x of [-.64,.15,.37,.63])for(let i=0;i<5;i++){
+    quad([x-.065,.76+i*.013,.359],[x+.065,.76+i*.013,.359],[x+.065,.765+i*.013,.356],[x-.065,.765+i*.013,.356],metal,5,[0,0,-1]);
+  }
   const wheel=[],steering=[],N=40;
   const rings=[[-.12,.265],[-.115,.31],[-.075,.33],[.075,.33],[.115,.31],[.12,.265]];
   const pt=(x,r,t)=>[x,r*Math.cos(t),r*Math.sin(t)];
@@ -1497,7 +1505,7 @@ function makeVehicleMesh(){
     tri(steering,A,B,C,metal);tri(steering,B,D,C,metal);tri(steering,A,C,B,metal);tri(steering,B,C,D,metal);
   }
   for(let j=0;j<24;j++){const a=j*2*Math.PI/24,b=(j+1)*2*Math.PI/24;tri(steering,[0,0,-.027],[.065*Math.cos(b),.065*Math.sin(b),-.027],[.065*Math.cos(a),.065*Math.sin(a),-.027],dark)}
-  for(let i=0;i<v.length;i+=10){if(v[i+1]>.70){v[i+1]=.70+(v[i+1]-.70)*.77;const n=avUnit([v[i+3],v[i+4]/.77,v[i+5]]);v[i+3]=n[0];v[i+4]=n[1];v[i+5]=n[2]}if(v[i+6]===paint[0]&&v[i+7]===paint[1])v[i+9]=14;}
+  
   return {body:new Float32Array(v),wheel:new Float32Array(wheel),steering:new Float32Array(steering)};
 }
 const vehicleMesh=makeVehicleMesh(),vehicleBuffer=gl.createBuffer();
@@ -1531,7 +1539,7 @@ function drawVehicle(c){
   const draw=(name,matrix)=>{const p=vehicleParts[name];gl.uniformMatrix4fv(locations.model,false,matrix);gl.drawArrays(gl.TRIANGLES,p.first,p.count)};
   draw('body',vehicleMatrix(c));
   for(const side of [-1,1])for(const z of [-1.27,1.27])draw('wheel',vehicleMatrix(c,[side*.89,.33,z],z>0?-c.steer:0,c.wheel,0,false));
-  draw('steering',vehicleMatrix(c,[-.39,1.039,.43],0,0,-c.steer*3.0));
+  draw('steering',vehicleMatrix(c,[-.39,.87,.30],0,0,-c.steer*3.0));
   gl.frontFace(gl.CCW);gl.uniform1f(locations.modelEnabled,0);gl.uniform1f(locations.character,0);
 }
 
@@ -1650,7 +1658,7 @@ document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElemen
 document.addEventListener('pointerlockerror',()=>{dragMode=true;resume()});
 window.addEventListener('blur',()=>{if(document.pointerLockElement===canvas)document.exitPointerLock();pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
-document.addEventListener('keydown',e=>{if(!active)return;if(['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','ControlLeft','ControlRight','KeyR','KeyC','ArrowUp','ArrowDown','Escape'].includes(e.code))e.preventDefault();if(e.code==='Escape'){if(document.pointerLockElement===canvas)document.exitPointerLock();pause();return}if(e.code==='KeyR'&&!e.repeat){if(gameMode==='flight')resetPlane();else if(gameMode==='racing')resetCar();else reset()}if(e.code==='KeyC'&&!e.repeat&&gameMode==='flight')plane.chase=!plane.chase;if(e.code==='Space'&&!e.repeat&&gameMode==='parkour')jumpQueued=true;keys.add(e.code)});
+document.addEventListener('keydown',e=>{if(!active)return;if(['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','ControlLeft','ControlRight','KeyR','KeyC','ArrowUp','ArrowDown','Escape'].includes(e.code))e.preventDefault();if(e.code==='Escape'){if(document.pointerLockElement===canvas)document.exitPointerLock();pause();return}if(e.code==='KeyR'&&!e.repeat){if(gameMode==='flight')resetPlane();else if(gameMode==='racing')resetCar();else reset()}if(e.code==='KeyC'&&!e.repeat){if(gameMode==='flight')plane.chase=!plane.chase;else if(gameMode==='racing')car.chase=!car.chase;}if(e.code==='Space'&&!e.repeat&&gameMode==='parkour')jumpQueued=true;keys.add(e.code)});
 document.addEventListener('keyup',e=>keys.delete(e.code));
 canvas.addEventListener('pointerdown',e=>{if(active&&dragMode){dragging=true;canvas.setPointerCapture(e.pointerId)}});
 canvas.addEventListener('pointerup',()=>dragging=false);canvas.addEventListener('pointercancel',()=>dragging=false);
@@ -1683,8 +1691,8 @@ function renderDriving(elapsed){
   const t=active?Math.min(1,accumulator/fixed):1,c={...car,x:previousCar.x+(car.x-previousCar.x)*t,z:previousCar.z+(car.z-previousCar.z)*t,yaw:previousCar.yaw+(car.yaw-previousCar.yaw)*t};
   const k=1-Math.exp(-8*elapsed),speed=Math.hypot(c.vx,c.vz);
   driveRoll+=((c.bodyRoll||0)-driveRoll)*k;drivePitch+=((c.bodyPitch||0)-drivePitch)*k;
-  const cos=Math.cos(c.yaw),sin=Math.sin(c.yaw),eye=[c.x-.39*cos+.12*sin,1.215-.39*Math.sin(driveRoll),c.z+.39*sin+.12*cos];
-  const vp=multiply(perspective(Math.PI*.47,canvas.width/canvas.height,.055,135),camera(...eye,c.yaw+c.look,c.pitch+drivePitch,driveRoll));
+  const cos=Math.cos(c.yaw),sin=Math.sin(c.yaw),eye=c.chase?[c.x+sin*5.7,2.7,c.z+cos*5.7]:[c.x-.39*cos+.12*sin,1.13-.39*Math.sin(driveRoll),c.z+.39*sin+.12*cos];
+  const vp=multiply(perspective(Math.PI*.47,canvas.width/canvas.height,.055,135),camera(...eye,c.yaw+(c.chase?0:c.look),c.chase?-.22:c.pitch+drivePitch,driveRoll));
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.uniform1f(locations.character,0);bindGeometry(buffer);
   for(const batch of renderWorld.batches)if(visibleBatch(batch,vp))gl.drawArrays(gl.TRIANGLES,batch.first,batch.count);drawVehicle(c);
 }
