@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div><div id="raceInfo" hidden></div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.9</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.2.0</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div id="modeSelect" aria-label="Game mode"><button id="parkMode" aria-pressed="true">Parkour</button><button id="driveMode" aria-pressed="false">Racing</button></div>
     <div class="controls" id="parkControls">
@@ -1204,7 +1204,7 @@ function simulate(p,input,boxes,dt){
 
 const driveSpawn={x:-96,z:54,yaw:-Math.PI/2};
 const gates=[{x:117,z:54},{x:117,z:-76},{x:-119,z:-76},{x:-119,z:54},{x:-100,z:54}];
-function newCar(){return {...driveSpawn,vx:0,vz:0,steer:0,yawRate:0,wheel:0,accel:0,lateral:0,gear:1,rpm:850,shift:0,bodyRoll:0,bodyPitch:0,look:0,pitch:-.04,lapTime:0,best:0,laps:0,gate:0}}
+function newCar(){return {...driveSpawn,vx:0,vz:0,steer:0,yawRate:0,wheel:0,accel:0,lateral:0,gear:1,rpm:850,shift:0,bodyRoll:0,bodyPitch:0,reverseWait:0,look:0,pitch:-.04,lapTime:0,best:0,laps:0,gate:0}}
 const car=newCar(),previousCar={...car};
 let gameMode='parkour',driveRoll=0,drivePitch=0;
 function carCollision(x,z,yaw,colliders){
@@ -1229,40 +1229,48 @@ function driveStep(c,input,dt,query,limits){
   const f=[-Math.sin(c.yaw),-Math.cos(c.yaw)],r=[Math.cos(c.yaw),-Math.sin(c.yaw)];
   let u=c.vx*f[0]+c.vz*f[1],v=c.vx*r[0]+c.vz*r[1],omega=-c.yawRate;
   const speed=Math.hypot(u,v),mu=roadGrip(c.x,c.z);
-  const steerTarget=input.steer*Math.min(.54,Math.atan(m.wheelbase*mu*g/Math.max(4,u*u))+.035);
-  c.steer+=(steerTarget-c.steer)*(1-Math.exp(-8*dt));
+  const steerTarget=input.steer*.48/(1+Math.abs(u)*.047+u*u*.0011);
+  c.steer+=(steerTarget-c.steer)*(1-Math.exp(-(input.steer?7:11)*dt));
   c.shift=Math.max(0,c.shift-dt);
   const ratio=m.ratios[c.gear-1];
   const rpm=Math.max(850,Math.abs(u)/m.wheelRadius*ratio*m.finalDrive*60/(Math.PI*2));
   if(c.shift===0&&u>0&&rpm>6350&&c.gear<m.ratios.length){c.gear++;c.shift=.18}
   else if(c.shift===0&&rpm<2350&&c.gear>1){c.gear--;c.shift=.14}
   c.rpm+=(clamp(Math.abs(u)/m.wheelRadius*m.ratios[c.gear-1]*m.finalDrive*60/(Math.PI*2),850,6800)-c.rpm)*(1-Math.exp(-12*dt));
-  const torque=245+90*Math.exp(-Math.pow((c.rpm-4000)/2300,2));
+  const torque=220+95*Math.exp(-Math.pow((c.rpm-4700)/2500,2));
+  const direction=Math.sign(input.throttle),opposing=direction&&Math.abs(u)>.30&&direction!==Math.sign(u);
+  if(opposing)c.reverseWait=.24;else c.reverseWait=Math.max(0,c.reverseWait-dt);
   let fx=0;
-  if(input.throttle>0)fx=u<-.45?m.mass*7.5:torque*m.ratios[c.gear-1]*m.finalDrive*.88/m.wheelRadius*(c.shift>0?.18:1);
-  else if(input.throttle<0)fx=u>.45?-m.mass*9.1:-m.mass*2.65;
+  if(opposing)fx=-Math.sign(u)*Math.min(m.mass*9,Math.abs(u)*m.mass/dt);
+  else if(direction&&c.reverseWait===0)fx=direction>0?Math.min(m.mass*6.3,torque*m.ratios[c.gear-1]*m.finalDrive*.88/m.wheelRadius)*(c.shift>0?.25:1):-m.mass*2.6;
   if(input.handbrake&&Math.abs(u)>.1)fx-=Math.sign(u)*Math.min(m.mass*Math.abs(u)/dt,4600);
-  const resistance=0.41*u*Math.abs(u)+Math.sign(u)*Math.min(145,Math.abs(u)*m.mass/dt);
+  const resistance=.58*u*Math.abs(u)+Math.sign(u)*Math.min(mu<1?350:170,Math.abs(u)*m.mass/dt);
   const frontLoad=clamp((m.mass*g*m.rear-m.mass*c.accel*m.cgHeight)/m.wheelbase,m.mass*g*.25,m.mass*g*.78);
   const rearLoad=m.mass*g-frontLoad;
-  let frontX=fx<0&&u>0?fx*.65:fx>0&&u<0?fx*.65:fx*.28,rearX=fx-frontX;
+  let frontX=fx*(opposing?.66:fx>0?.12:.35),rearX=fx-frontX;
   const rearGrip=mu*(input.handbrake?.39:1);
   frontX=clamp(frontX,-mu*frontLoad,mu*frontLoad);
   rearX=clamp(rearX,-rearGrip*rearLoad,rearGrip*rearLoad);
   const slipF=Math.atan2(v+m.front*omega,Math.max(2.5,Math.abs(u)))-c.steer*Math.sign(u||1);
   const slipR=Math.atan2(v-m.rear*omega,Math.max(2.5,Math.abs(u)));
   const capF=Math.sqrt(Math.max(0,(mu*frontLoad)**2-frontX**2)),capR=Math.sqrt(Math.max(0,(rearGrip*rearLoad)**2-rearX**2));
-  const fyF=clamp(-69000*slipF,-capF,capF),fyR=clamp(-76000*slipR,-capR,capR);
+  const fyF=-capF*Math.tanh(slipF*7.8),fyR=-capR*Math.tanh(slipR*8.7);
   const ax=(frontX+rearX-resistance)/m.mass,ay=(fyF+fyR)/m.mass;
   const low=1-clamp((Math.abs(u)-2)/5,0,1);
-  const targetOmega=u*Math.tan(c.steer)/m.wheelbase;
+  const maxYaw=mu*g/Math.max(3,Math.abs(u));
+  const targetOmega=clamp(u*Math.tan(c.steer)/m.wheelbase,-maxYaw,maxYaw);
   const dynamicOmega=omega+(m.front*fyF-m.rear*fyR)/m.inertia*dt;
-  omega=clamp(dynamicOmega*(1-low)+(omega+(targetOmega-omega)*(1-Math.exp(-14*dt)))*low,-2.5,2.5);
-  let vx=c.vx+(f[0]*ax+r[0]*ay*(1-low))*dt,vz=c.vz+(f[1]*ax+r[1]*ay*(1-low))*dt;
+  const assist=input.handbrake?1:4.7+low*6;
+  omega=clamp(dynamicOmega+(targetOmega-dynamicOmega)*(1-Math.exp(-assist*dt)),-1.8,1.8);
+  const oldU=u;
+  u=clamp(u+ax*dt,-7.5,36);
+  if(opposing&&Math.sign(u)!==Math.sign(oldU))u=0;
+  v+=(ay-u*omega)*dt*(1-low);
+  v*=Math.exp(-(input.handbrake?.7:2.5+low*9)*dt);
+  const maxSlip=Math.max(.1,Math.abs(u)*(input.handbrake?.60:.18));
+  v=clamp(v,-maxSlip,maxSlip);
+  if(!fx&&Math.abs(u)<.05&&Math.abs(v)<.07){u=0;v=0;omega*=Math.exp(-14*dt)}
   const yaw=c.yaw-omega*dt,nf=[-Math.sin(yaw),-Math.cos(yaw)],nr=[Math.cos(yaw),-Math.sin(yaw)];
-  u=clamp(vx*nf[0]+vz*nf[1],-8,43);
-  v=(vx*nr[0]+vz*nr[1])*Math.exp(-(low*10+.10)*dt);
-  if(!input.throttle&&Math.abs(u)<.06&&Math.abs(v)<.08){u=0;v=0}
   c.vx=nf[0]*u+nr[0]*v;c.vz=nf[1]*u+nr[1]*v;c.yawRate=-omega;
   const hit=(x,z,yaw)=>x<limits.minX+2.3||x>limits.maxX-2.3||z<limits.minZ+2.3||z>limits.maxZ-2.3||carCollision(x,z,yaw,query(x,z,5));
   const x=c.x+c.vx*dt,z=c.z+c.vz*dt;
@@ -1274,8 +1282,8 @@ function driveStep(c,input,dt,query,limits){
   }
   const k=1-Math.exp(-7*dt);
   c.accel+=(ax-c.accel)*k;c.lateral+=(ay-c.lateral)*k;
-  c.bodyRoll+=(clamp(-ay*.009,-.075,.075)-c.bodyRoll)*k;
-  c.bodyPitch+=(clamp(ax*.006,-.06,.06)-c.bodyPitch)*k;
+  c.bodyRoll+=(clamp(-ay*.0055,-.045,.045)-c.bodyRoll)*k;
+  c.bodyPitch+=(clamp(ax*.004,-.037,.037)-c.bodyPitch)*k;
   c.wheel=(c.wheel+u*dt/m.wheelRadius)%(Math.PI*2);
   c.lapTime+=dt;
   const gate=gates[c.gate];
