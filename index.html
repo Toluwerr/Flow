@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div><div id="raceInfo" hidden></div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.8</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.9</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div id="modeSelect" aria-label="Game mode"><button id="parkMode" aria-pressed="true">Parkour</button><button id="driveMode" aria-pressed="false">Racing</button></div>
     <div class="controls" id="parkControls">
@@ -792,19 +792,20 @@ function legKnee(hip,ankle,side){
 }
 function bodyPose(p,s){
   const crouch=s.crouch,slide=s.slide,air=s.air,reach=s.reach,wall=s.wall;
-  const bob=.023*s.gait*Math.cos(s.phase*2)-s.landing;
+  const bob=.012*s.gait*Math.cos(s.phase*2)-s.landing;
+  const sway=.014*s.gait*Math.sin(s.phase);
   const pelvisY=.88-.43*crouch-.13*slide+bob;
   const hipZ=-.115-.045*slide;
   const shoulderY=1.39-.61*crouch-.11*slide+bob;
   const shoulderZ=-.10+.12*crouch+.08*s.sprint+.09*reach;
-  const pelvis=[0,pelvisY,hipZ],chest=[0,shoulderY,shoulderZ];
+  const pelvis=[sway,pelvisY,hipZ],chest=[-sway*.6,shoulderY,shoulderZ];
   const legs=[],arms=[];
   for(const side of [-1,1]){
     const phase=s.phase+(side===1?Math.PI:0),cycle=((phase/(Math.PI*2))%1+1)%1,stance=.57-.10*s.sprint;
     const swingT=avClamp((cycle-stance)/(1-stance),0,1),ease=swingT*swingT*(3-2*swingT);
     const stride=cycle<stance?1-2*cycle/stance:-1+2*ease,lift=cycle<stance?0:Math.sin(Math.PI*swingT);
     const gait=s.gait*(1-slide)*(1-reach),swing=stride*(.25+.12*s.sprint)*gait;
-    const hip=[side*.105,pelvisY,hipZ-side*.025*Math.sin(s.phase)*s.gait];
+    const hip=[sway+side*.105,pelvisY,hipZ-side*.025*Math.sin(s.phase)*s.gait];
     let ankle=[side*(.105+.045*crouch)+s.side*swing*.55,.105+lift*(.13+.07*s.sprint)*gait,-.045+swing*s.forward];
     ankle=avMix(ankle,[side*.16,.115,.69],slide);
     ankle=avMix(ankle,[side*.14,.20+.16*(side===1?1:0),.22+side*.07],air*(1-slide)*.75);
@@ -812,14 +813,14 @@ function bodyPose(p,s){
     const legDelta=avSub(ankle,hip),legLength=Math.hypot(...legDelta);if(legLength>.859)ankle=avAdd(hip,avScale(legDelta,.859/legLength));
     const knee=legKnee(hip,ankle,side);
     legs.push({hip,knee,ankle,side});
-    const shoulder=[side*.207,shoulderY-.025,shoulderZ+side*.032*Math.sin(s.phase)*s.gait];
-    const pump=-Math.cos(phase)*gait;
-    const upperAngle=.12+pump*(.38+.22*s.sprint),flex=.50+gait*(.42+.20*s.sprint);
+    const shoulder=[-sway*.6+side*.207,shoulderY-.025,shoulderZ+side*.024*Math.sin(s.phase)*s.gait];
+    const pump=-Math.sin(phase-.28)*gait;
+    const upperAngle=.08+pump*(.46+.16*s.sprint),flex=.48+gait*(.50+.14*s.sprint)+.12*pump;
     let elbow=avAdd(shoulder,[side*(.045+.025*s.sprint),-.305*Math.cos(upperAngle),.305*Math.sin(upperAngle)]);
     const foreAngle=upperAngle+flex;
     let wrist=avAdd(elbow,[-side*(.022+.035*gait*(.5+.5*pump)),-.265*Math.cos(foreAngle),.265*Math.sin(foreAngle)]);
-    wrist[0]+=side*.018*Math.sin(phase)*gait;
-    wrist[1]+=.035*gait*Math.sin(phase);
+    wrist[0]+=-side*.055*Math.max(0,pump)*gait+side*.009*Math.sin(phase)*gait;
+    wrist[1]+=.018*gait*Math.sin(phase);
     const lookUp=avClamp(p.pitch,0,.6),lookDown=avClamp(-p.pitch,0,1.5);
     wrist[1]+=.035*lookUp-.035*lookDown;
     elbow[1]-=.045*lookDown;
@@ -837,6 +838,8 @@ function bodyPose(p,s){
   }
   return {pelvis,chest,legs,arms};
 }
+const avatarCircleCache=new Map();
+function avatarCircle(sides){if(!avatarCircleCache.has(sides))avatarCircleCache.set(sides,Array.from({length:sides},(_,j)=>[Math.cos(j*2*Math.PI/sides),Math.sin(j*2*Math.PI/sides)]));return avatarCircleCache.get(sides)}
 function writeBodyMesh(p,s,origin,out=bodyVertices){
   const pose=bodyPose(p,s),m=avatarPalette,cy=Math.cos(p.yaw),sy=Math.sin(p.yaw);
   let used=0;
@@ -857,7 +860,7 @@ function writeBodyMesh(p,s,origin,out=bodyVertices){
       const u=avUnit(avSub(ref,avScale(t,avDot(ref,t)))),v=avCross(t,u);
       const result=[];
       for(let j=0;j<sides;j++){
-        const angle=j*2*Math.PI/sides,c=Math.cos(angle),q=Math.sin(angle);
+        const [c,q]=avatarCircle(sides)[j];
         result.push({p:avAdd(center,avAdd(avScale(u,c*rx),avScale(v,q*ry))),n:avUnit(avAdd(avScale(u,c/Math.max(rx,.001)),avScale(v,q/Math.max(ry,.001))))});
       }
       return result;
@@ -898,26 +901,28 @@ function writeBodyMesh(p,s,origin,out=bodyVertices){
     const direction=avUnit(avSub(wrist,elbow),[0,0,1]);
     const upright=avUnit(avSub([0,1,0],avScale(direction,direction[1])),[0,0,1]);
     const flat=avUnit(avSub([1,0,0],avScale(direction,direction[0])),[0,0,1]);
-    const across=avUnit(avMix(upright,flat,s.reach*.85));
+    const across=avUnit(avMix(upright,flat,s.reach*.80));
     const inward=avScale(avUnit(avCross(direction,across)),side);
     const palmUp=inward;
     const pt=(dist,lateral=0,bend=0)=>avAdd(wrist,avAdd(avScale(direction,dist),avAdd(avScale(across,lateral),avScale(palmUp,bend))));
     tube([[avMix(elbow,wrist,.86),.046,.044],[wrist,.043,.041]],14,m.cuff,11);
     tube([[wrist,.030,.024],[pt(.021),.035,.024],[pt(.050),.041,.023],[pt(.079),.043,.021],[pt(.104),.037,.018]],20,m.skin,12,across);
-    const spread=[-.028,-.009,.011,.030],lengths=[.067,.083,.079,.060];
+    const spread=[-.028,-.009,.011,.030],lengths=[.054,.068,.074,.065];
     for(let f=0;f<4;f++){
       const offset=spread[f],L=lengths[f];
-      const curl=.027+.035*s.gait+.012*s.slide-.018*s.reach;
-      const root=pt(.091,offset),knuckle=pt(.113,offset*1.10,-.003);
-      const middle=pt(.104+L*.48,offset*1.03,curl*.52),tip=pt(.104+L*.66,offset*1.04,curl);
-      tube([[root,.011,.010],[knuckle,.011,.010],[avMix(knuckle,middle,.5),.010,.009],[middle,.009,.008],[avMix(middle,tip,.65),.008,.007],[tip,.005,.005]],10,m.skin,12,across);
+      const curl=.024+.048*s.gait+.014*s.slide-.019*s.reach;
+      const root=pt(.091,offset),knuckle=pt(.112,offset*1.06,-.002);
+      const middle=pt(.104+L*.43,offset*1.02,curl*.52),tip=pt(.104+L*.28,offset*.97,curl);
+      tube([[root,.010,.010],[knuckle,.011,.010],[middle,.010,.009],[avMix(middle,tip,.62),.008,.008],[tip,.006,.006]],10,m.skin,12,across);
     }
-    const thumb=pt(.039,.030),joint=pt(.059,.048,.009),tip=pt(.095,.042,.024);
+    const thumb=pt(.039,.030),joint=pt(.061,.045,.014),tip=pt(.098,.034,.032+.016*s.gait);
     tube([[thumb,.015,.013],[avMix(thumb,joint,.55),.014,.012],[joint,.012,.011],[avMix(joint,tip,.6),.011,.010],[tip,.007,.006]],12,m.palm,12,across);
   }
   return {count:used/10,used,pose};
 }
 const avatarBuffer=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,avatarBuffer);gl.bufferData(gl.ARRAY_BUFFER,bodyVertices.byteLength,gl.DYNAMIC_DRAW);
+let avatarPoseKey='',avatarCount=0;
 function bindGeometry(b){
   gl.bindBuffer(gl.ARRAY_BUFFER,b);
   for(const [location,offset,size] of [[locations.position,0,3],[locations.normal,12,3],[locations.color,24,3],[locations.grid,36,1]]){
@@ -927,12 +932,12 @@ function bindGeometry(b){
 }
 function drawAvatar(p,elapsed,origin){
   updateBodyState(bodyState,p,elapsed,active);
-  const mesh=writeBodyMesh(p,bodyState,origin);
+  const key=[p.yaw,p.pitch,...Object.values(bodyState),...origin].map(v=>typeof v==='number'?Math.round(v*10000):v).join(',');
   bindGeometry(avatarBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER,bodyVertices.subarray(0,mesh.used),gl.DYNAMIC_DRAW);
+  if(key!==avatarPoseKey){const mesh=writeBodyMesh(p,bodyState,origin);gl.bufferSubData(gl.ARRAY_BUFFER,0,bodyVertices.subarray(0,mesh.used));avatarCount=mesh.count;avatarPoseKey=key;}
   gl.uniform4f(locations.body,origin[0],origin[1],origin[2],p.yaw);
   gl.uniform1f(locations.character,1);
-  gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+  gl.drawArrays(gl.TRIANGLES,0,avatarCount);
   gl.uniform1f(locations.character,0);
 }
 
@@ -1421,15 +1426,17 @@ function camera(x,y,z,yaw,pitch,roll=0){
   const dot=v=>-(v[0]*x+v[1]*y+v[2]*z);
   return new Float32Array([r[0],u[0],b[0],0,r[1],u[1],b[1],0,r[2],u[2],b[2],0,dot(r),dot(u),dot(b),1]);
 }
-function resize(){const scale=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.round(canvas.clientWidth*scale)),h=Math.max(1,Math.round(canvas.clientHeight*scale));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}}
-function render(elapsed){resize();if(gameMode==='racing'){renderDriving(elapsed);return}const alpha=active?Math.min(1,accumulator/fixed):1;const mix=(a,b)=>a+(b-a)*alpha;stepOffset*=Math.exp(-18*elapsed);
+let renderScale=1,frameAverage=1/60,scaleClock=0;
+function tuneResolution(dt){if(!active||dt<=0)return;frameAverage+=(Math.min(.08,dt)-frameAverage)*.035;scaleClock+=dt;if(scaleClock>.85){scaleClock=0;if(frameAverage>1/48)renderScale=Math.max(.67,renderScale-.08);else if(frameAverage<1/58)renderScale=Math.min(1,renderScale+.035)}}
+function resize(){const scale=Math.min(devicePixelRatio||1,1.35)*renderScale,w=Math.max(1,Math.round(canvas.clientWidth*scale)),h=Math.max(1,Math.round(canvas.clientHeight*scale));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}}
+function render(elapsed){tuneResolution(elapsed);resize();if(gameMode==='racing'){renderDriving(elapsed);return}const alpha=active?Math.min(1,accumulator/fixed):1;const mix=(a,b)=>a+(b-a)*alpha;stepOffset*=Math.exp(-18*elapsed);
   const targetEye=player.crouched?.9:1.62;
   const wall=player.wallRun;
   const targetRoll=active&&wall?-.105*(wall.nx*Math.cos(player.yaw)-wall.nz*Math.sin(player.yaw)):0;
   cameraRoll+=(targetRoll-cameraRoll)*(1-Math.exp(-10*elapsed));
   eyeHeight+=(targetEye-eyeHeight)*(1-Math.exp(-18*elapsed));
   const eyeX=mix(previousPose.x,player.x),eyeZ=mix(previousPose.z,player.z),feet=mix(previousPose.y,player.y);
-  let eyeY=feet+eyeHeight+stepOffset*alpha;
+  let eyeY=feet+eyeHeight+stepOffset*alpha-.016*bodyState.gait*Math.cos(bodyState.phase*2)-bodyState.landing*.35;
   for(const b of nearbyBoxes(eyeX,eyeZ,2)){if(eyeX>b.x-.10&&eyeX<b.x+b.w+.10&&eyeZ>b.z-.10&&eyeZ<b.z+b.d+.10&&b.y>feet+.5&&b.y<feet+1.85)eyeY=Math.min(eyeY,b.y-.10)}
   const eye=[eyeX,eyeY,eyeZ];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.12,135),camera(...eye,player.yaw,player.pitch,cameraRoll));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.uniform1f(locations.character,0);bindGeometry(buffer);for(const batch of renderWorld.batches)if(visibleBatch(batch,vp))gl.drawArrays(gl.TRIANGLES,batch.first,batch.count);if(active)drawAvatar(player,elapsed,[eyeX,feet,eyeZ])}
 function renderDriving(elapsed){
