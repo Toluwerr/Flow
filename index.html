@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.7</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.8</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div class="controls">
       <span>Move</span><div class="keyset"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
@@ -167,7 +167,7 @@ function windowBand(x,y,z,w,h){
   box(x+.12,y+.12,z+.06,w-.24,h-.24,.035,m.glass,false);
   for(let offset=1.45;offset<w-.3;offset+=1.45)box(x+offset,y+.12,z+.105,.055,h-.24,.03,m.steel,false);
 }
-function facade(x,z,w,d,h,kind){
+function facade(x,z,w,d,h,kind,doorRanges=[]){
   const m=materials;
   box(x,0,z,w,h,d,m.concrete);
   box(x,h-.22,z-.10,w,.22,.085,m.coping,false);
@@ -175,8 +175,11 @@ function facade(x,z,w,d,h,kind){
   const bay=kind==='warehouse'?4.2:3.4;
   for(let offset=.75;offset+bay-.55<w-.3;offset+=bay){
     const ww=bay-.55;
-    windowBand(x+offset,Math.max(1.3,h-2.05),z+d+.02,ww,1.15);
-    box(x+offset-.18,.25,z+d+.025,.12,h-.55,.085,m.zinc,false);
+    const door=doorRanges.some(([left,right])=>x+offset-.18<right+.18&&x+offset+ww>left-.18);
+    const wy=door?Math.max(h-1.05,3.35):Math.max(1.3,h-2.05);
+    const wh=Math.min(1.15,h-wy-.22);
+    if(wh>.25)windowBand(x+offset,wy,z+d+.02,ww,wh);
+    if(!door)box(x+offset-.18,.25,z+d+.025,.12,h-.55,.085,m.zinc,false);
   }
   for(let offset=1;offset<d-1.2;offset+=3.5){
     box(x-.085,h-1.9,z+offset,.07,1.0,2.1,m.shadow,false);
@@ -235,30 +238,32 @@ function bench(x,z){
 }
 function buildFoundryDistrict(){
   const m=materials;
-  surface(-118,.025,-35,92,65,m.paving);
+  surface(-118,.025,-31,89,61,m.paving);
   surface(-118,.035,-35,92,4,m.asphalt);
   surface(-118,.035,30,92,4,m.asphalt);
   surface(-29,.035,-31,3,61,m.asphalt);
-  facade(-79,-25,24,18,5.4,'warehouse');
-  loadingDoor(-77,-6.84,3.6,3.15);
-  loadingDoor(-72,-6.84,3.6,3.15);
+  facade(-79,-25,24,18,5.4,'warehouse',[[-77,-73.4],[-72,-68.4]]);
+  loadingDoor(-77,-6.98,3.6,3.15);
+  loadingDoor(-72,-6.98,3.6,3.15);
   roofEdge(-79,5.4,-25,24,18,[{side:'east',from:6,to:14},{side:'west',from:7,to:12},{side:'south',from:9,to:14}]);
   vent(-76,5.4,-22,2.4,1.5);vent(-61,5.4,-21,2.2,1.6);
   terraces(-55,-19,4,3.2,8,1.35,-1);
-  facade(-104,-25,20,18,6.3,'office');
-  loadingDoor(-101,-6.84,3.6,3);
+  facade(-104,-25,20,18,6.3,'office',[[-101,-97.4]]);
+  loadingDoor(-101,-6.98,3.6,3);
   roofEdge(-104,6.3,-25,20,18,[{side:'east',from:7,to:12}]);
   vent(-101,6.3,-22,2,1.5);vent(-92,6.3,-19,3.0,1.5);
   walkway(-84,5.4,-18,5,5,'x');
-  facade(-80,5,24,22,4.1,'warehouse');
-  loadingDoor(-78,27.16,3.6,2.8);loadingDoor(-73,27.16,3.6,2.8);
+  for(let i=0;i<3;i++)box(-81.6-(i+1)*.8,5.4,-17.8,.8,(i+1)*.30,4.6,m.concrete);
+  facade(-80,5,24,22,4.1,'warehouse',[[-78,-74.4],[-73,-69.4]]);
+  loadingDoor(-78,27.02,3.6,2.8);loadingDoor(-73,27.02,3.6,2.8);
   roofEdge(-80,4.1,5,24,22,[{side:'north',from:10,to:15},{side:'east',from:4,to:10}]);
   vent(-77,4.1,21,2.4,1.5);vent(-63,4.1,17,2.3,1.4);
   terraces(-56,9,4,3.0,6,1.025,-1);
-  walkway(-69,4.1,-7,5,12,'z');
-  box(-69,0,-2,.45,3.76,.45,m.steel);box(-64.45,0,-2,.45,3.76,.45,m.steel);
-  for(const x of [-43,-36]){planter(x,8,4,2);bench(x,11)}
-  for(const z of [-3,3,16]){box(-39,0,z,.16,3.1,.16,m.steel);box(-39.12,3.1,z-.15,.40,.10,.46,m.coping,false)}
+  walkway(-70,5.4,-7,5,12,'z');
+  for(let i=0;i<5;i++)box(-70,4.1,9.2-(i+1)*.84,5,(i+1)*.26,.84,m.concrete);
+  box(-70,0,-2,.45,5.06,.45,m.steel);box(-65.45,0,-2,.45,5.06,.45,m.steel);
+  for(const x of [-43,-36]){planter(x,18,4,2);bench(x,21)}
+  for(const z of [-3,3,16]){box(-32,0,z,.16,3.1,.16,m.steel);box(-32.12,3.1,z-.15,.40,.10,.46,m.coping,false)}
   for(let x=-114;x<-31;x+=8)surface(x,.045,-32.2,3.8,.12,m.coping);
   box(-111,0,-3,1.1,.7,2.5,m.concrete);box(-108,0,-3,1.2,1.05,2.5,m.concrete);
   box(-105,0,-3,1.1,1.4,2.5,m.concrete);
@@ -270,7 +275,7 @@ const civicMaterials={
   glassLight:[.36,.51,.55], frame:[.23,.29,.30], deck:[.60,.64,.63],
   bronze:[.55,.46,.35], paving:[.63,.65,.61], road:[.38,.42,.42]
 };
-function officeVolume(x,y,z,w,height,d,levels){
+function officeVolume(x,y,z,w,height,d,levels,entrance=null){
   const m=civicMaterials;
   box(x,y,z,w,height,d,m.limestone);
   const floorHeight=height/levels;
@@ -288,10 +293,12 @@ function officeVolume(x,y,z,w,height,d,levels){
     for(let level=0;level<levels;level++){
       const base=y+level*floorHeight;
       const windowY=base+.68,windowH=floorHeight-1.25;
-      panel(.7,windowY,length-1.4,windowH,.025,.065,m.frame);
       for(let bay=0;bay<bays;bay++){
-        const start=.7+bay*span+.085;
-        panel(start,windowY+.09,span-.17,windowH-.18,.105,.035,(bay+level)%4===0?m.glassLight:m.glass);
+        const left=.7+bay*span;
+        if(entrance&&side==='south'&&level===0&&x+left<entrance[1]+.35&&x+left+span>entrance[0]-.35)continue;
+        panel(left,windowY,span-.045,windowH,.025,.065,m.frame);
+        panel(left+.085,windowY+.09,span-.215,windowH-.18,.105,.035,(bay+level)%4===0?m.glassLight:m.glass);
+        panel(left+.10,windowY+.12,span-.245,.04,.147,.025,m.limestone);
       }
       panel(.45,base+floorHeight-.30,length-.9,.14,.025,.12,m.charcoal);
     }
@@ -349,22 +356,22 @@ function civicPavilion(x,z){
 }
 function buildCivicDistrict(){
   const m=civicMaterials;
-  surface(30,.045,-57,76,84,m.paving);
+  surface(30,.045,-53,72,76,m.paving);
   surface(30,.085,-57,76,4,m.road);
   surface(102,.085,-53,4,80,m.road);
   surface(30,.085,23,72,4,m.road);
   for(let z=-48;z<20;z+=7)surface(103.88,.125,z,.14,3,m.limestone);
-  officeVolume(38,0,-48,24,5.6,20,2);
+  officeVolume(38,0,-48,24,5.6,20,2,[44.5,47.7]);
   officeVolume(40,5.6,-46,14,2.8,14,1);
-  officeEntrance(44.5,-27.80,3.2);
+  officeEntrance(44.5,-27.975,3.2);
   roofEdge(38,5.6,-48,24,20,[{side:'east',from:10,to:14},{side:'south',from:16,to:20}]);
   roofEdge(40,8.4,-46,14,14,[{side:'east',from:3,to:7}]);
   civicStairs(54,-14,4,20,.28,.70,'z',-1);
   civicStairs(60,-43,4,10,.28,.60,'x',-1,5.6);
   vent(42,8.4,-43,2.5,1.4);
   vent(48,8.4,-36,2,1.5);
-  officeVolume(70,0,-48,20,5.6,20,2);
-  officeEntrance(76.5,-27.80,3.4);
+  officeVolume(70,0,-48,20,5.6,20,2,[76.5,79.9]);
+  officeEntrance(76.5,-27.975,3.4);
   roofEdge(70,5.6,-48,20,20,[{side:'west',from:10,to:14},{side:'south',from:6,to:10}]);
   walkway(62,5.6,-38,8,4,'x');
   box(65.85,0,-37.8,.30,5.26,.30,m.charcoal);
@@ -389,6 +396,60 @@ function buildCivicDistrict(){
 }
 buildCivicDistrict();
 
+const sculptedVertices=[];
+function triangle(a,b,c,color){
+  const u=b.map((v,i)=>v-a[i]),v=c.map((v,i)=>v-a[i]);
+  const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  const length=Math.hypot(...n);if(length<1e-8)return;
+  for(const p of [a,b,c])sculptedVertices.push(...p,...n.map(v=>v/length),...color,0);
+}
+function ringModel(x,z,rings,sides,colors,angle=0){
+  for(let j=0;j<rings.length-1;j++){
+    const [y,r]=rings[j],[Y,R]=rings[j+1];
+    for(let i=0;i<sides;i++){
+      const a=angle+2*Math.PI*i/sides,b=angle+2*Math.PI*(i+1)/sides;
+      const p=[x+r*Math.cos(a),y,z+r*Math.sin(a)],q=[x+r*Math.cos(b),y,z+r*Math.sin(b)];
+      const P=[x+R*Math.cos(a),Y,z+R*Math.sin(a)],Q=[x+R*Math.cos(b),Y,z+R*Math.sin(b)];
+      const color=colors[(i+j)%colors.length];
+      triangle(p,P,Q,color);triangle(p,Q,q,color);
+    }
+  }
+}
+function streetTree(x,z,base,scale=1,phase=0){
+  const trunk=.14*scale;
+  boxes.push({x:x-trunk,y:base,z:z-trunk,w:2*trunk,h:2.55*scale,d:2*trunk});
+  ringModel(x,z,[[base,trunk*1.3],[base+.18*scale,trunk],[base+2.8*scale,trunk*.65],[base+2.85*scale,0]],8,[[.37,.31,.25],[.41,.34,.27]],phase);
+  const foliage=[[.32,.43,.34],[.36,.47,.36],[.40,.50,.38],[.34,.45,.35]];
+  ringModel(x,z,[[base+2.2*scale,0],[base+2.65*scale,.82*scale],[base+3.25*scale,1.12*scale],[base+4.0*scale,.76*scale],[base+4.55*scale,0]],9,foliage,phase);
+}
+function rooftopExhaust(x,y,z){
+  const m=materials;
+  box(x-.29,y,z-.29,.58,.13,.58,m.zinc);
+  boxes.push({x:x-.16,y:y+.13,z:z-.16,w:.32,h:.86,d:.32});
+  ringModel(x,z,[[y+.13,.16],[y+.88,.16],[y+.91,.25],[y+1.02,.25],[y+1.05,0]],12,[m.steel,m.zinc]);
+}
+function refineDistrictLinks(){
+  const m=materials,c=civicMaterials;
+  surface(-26,.035,23,56,4,m.asphalt);
+  for(let x=-23;x<28;x+=6)surface(x,.075,24.92,2.5,.12,m.coping);
+  surface(-26,.025,27,56,1.6,m.paving);
+  surface(24,.035,-48,4,71,m.asphalt);
+  surface(28,.025,-48,2,71,m.paving);
+  for(let z=-44;z<20;z+=6)surface(25.94,.075,z,.12,2.5,m.coping);
+  for(const x of [-43,-36])streetTree(x+2,19,.63,.86,(x+43)*.17);
+  for(const x of [36,64,92]){
+    streetTree(x+2.25,-2.6,.63,.96,x*.12);
+    streetTree(x+2.25,16.4,.63,1.04,x*.16);
+  }
+  rooftopExhaust(-74,5.4,-23);rooftopExhaust(-98,6.3,-23);rooftopExhaust(-76,4.1,23);
+  rooftopExhaust(44,8.4,-44);rooftopExhaust(87,5.6,-42);
+  for(const [x,z] of [[-53,-7],[-53,5],[32,-9],[96,-14]]){
+    box(x,0,z,.16,.85,.16,m.steel);
+    box(x-.02,.85,z-.02,.20,.12,.20,m.zinc);
+  }
+}
+refineDistrictLinks();
+
 function createCollisionIndex(colliders,cellSize=16){
   const cells=new Map();
   for(const b of colliders){
@@ -410,7 +471,7 @@ function createCollisionIndex(colliders,cellSize=16){
 }
 const nearbyBoxes=createCollisionIndex(boxes);
 
-const vertices=buildMesh(shapes);
+const vertices=buildMesh(shapes).concat(sculptedVertices);
 const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
 for(const [location,offset,size] of [[locations.position,0,3],[locations.normal,12,3],[locations.color,24,3],[locations.grid,36,1]]){if(location<0)continue;gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,gl.FLOAT,false,40,offset)}
 gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
