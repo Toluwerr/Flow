@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.8</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.9</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div class="controls">
       <span>Move</span><div class="keyset"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
@@ -68,10 +68,10 @@ const gl=canvas.getContext('webgl',{alpha:false,antialias:true,depth:true});
 function fail(message){error.textContent=message;error.style.display='block';start.disabled=true;throw new Error(message)}
 if(!gl)fail('WebGL is unavailable on this device.');
 const derivatives=!!gl.getExtension('OES_standard_derivatives');
-const vertexSource='attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGrid;uniform mat4 uViewProjection;varying vec3 vWorld;varying vec3 vColor;varying float vGrid;void main(){vWorld=aPosition;vGrid=aGrid;float light=0.55+0.45*max(dot(normalize(aNormal),normalize(vec3(-0.5,0.9,0.35))),0.0);vColor=aColor*light;gl_Position=uViewProjection*vec4(aPosition,1.0);}';
+const vertexSource='attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGrid;uniform mat4 uViewProjection;varying vec3 vWorld;varying vec3 vColor;varying float vGrid;void main(){vWorld=aPosition;vGrid=aGrid;vec3 n=normalize(aNormal);float sky=clamp(n.y*0.5+0.5,0.0,1.0);float sun=max(dot(n,normalize(vec3(-0.6,0.9,0.35))),0.0);vec3 ambient=mix(vec3(0.46,0.47,0.45),vec3(0.69,0.75,0.80),sky);vec3 light=ambient+sun*vec3(0.34,0.31,0.25);vColor=aColor*light;gl_Position=uViewProjection*vec4(aPosition,1.0);}';
 const fragmentSource=(derivatives?'#extension GL_OES_standard_derivatives : enable\n#define FILTER_GRID\n':'')+
 '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+
-'varying vec3 vWorld;varying vec3 vColor;varying float vGrid;uniform vec3 uEye;uniform vec3 uFog;void main(){vec3 color=vColor;float distanceToEye=length(vWorld-uEye);\n#ifdef FILTER_GRID\nvec2 d=abs(fract(vWorld.xz/4.0+0.5)-0.5)*4.0;vec2 w=clamp(fwidth(vWorld.xz),vec2(0.001),vec2(8.0));vec2 coverage=clamp((min(d+w*0.5,vec2(0.025))-max(d-w*0.5,vec2(-0.025)))/w,0.0,1.0);float line=max(coverage.x,coverage.y)*(1.0-smoothstep(16.0,42.0,distanceToEye));color=mix(color,color*0.83,line*vGrid);\n#endif\nfloat fog=smoothstep(36.0,115.0,distanceToEye);gl_FragColor=vec4(mix(color,uFog,fog),1.0);}';
+'varying vec3 vWorld;varying vec3 vColor;varying float vGrid;uniform vec3 uEye;uniform vec3 uFog;void main(){vec3 color=vColor;float distanceToEye=length(vWorld-uEye);\n#ifdef FILTER_GRID\nvec2 d=abs(fract(vWorld.xz/4.0+0.5)-0.5)*4.0;vec2 w=clamp(fwidth(vWorld.xz),vec2(0.001),vec2(8.0));vec2 coverage=clamp((min(d+w*0.5,vec2(0.025))-max(d-w*0.5,vec2(-0.025)))/w,0.0,1.0);float line=max(coverage.x,coverage.y)*(1.0-smoothstep(16.0,42.0,distanceToEye));color=mix(color,color*0.83,line*vGrid);\n#endif\nfloat fog=smoothstep(55.0,130.0,distanceToEye);gl_FragColor=vec4(mix(color,uFog,fog),1.0);}';
 const worldPrecision=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT)?.precision>0?'highp':'mediump';
 function shader(type,source){source=source.replace(/varying vec3 vWorld/g,'varying '+worldPrecision+' vec3 vWorld').replace(/varying vec3 vColor/g,'varying mediump vec3 vColor').replace(/varying float vGrid/g,'varying mediump float vGrid');const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(s));return s}
 const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vertexSource));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragmentSource));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))fail(gl.getProgramInfoLog(program));gl.useProgram(program);
@@ -83,6 +83,7 @@ function box(x,y,z,w,h,d,color,solid=true,grid=false){
 }
 function buildMesh(shapes){
   const vertices=[],eps=1e-7;
+  const solids=shapes.map((b,i)=>({b,i})).filter(q=>q.b.solid);
   const lo=(b,i)=>[b.x,b.y,b.z][i], hi=(b,i)=>[b.x+b.w,b.y+b.h,b.z+b.d][i];
   function subtract(rect,cut){
     const [a,b,c,d]=rect,[e,f,g,j]=cut;
@@ -95,11 +96,13 @@ function buildMesh(shapes){
     const p=[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],[x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]];
     const faces=[[[0,3,2,1],[0,0,-1]],[[4,5,6,7],[0,0,1]],[[0,4,7,3],[-1,0,0]],[[1,2,6,5],[1,0,0]],[[3,7,6,2],[0,1,0]],[[0,1,5,4],[0,-1,0]]];
     for(const [ids,n] of faces){
+      if(b.topOnly&&n[1]!==1)continue;
       const start=p[ids[0]],du=p[ids[1]].map((v,i)=>v-start[i]),dv=p[ids[3]].map((v,i)=>v-start[i]);
       const axis=n.findIndex(v=>v!==0),u=du.findIndex(v=>v!==0),v=dv.findIndex(v=>v!==0),plane=start[axis],sign=n[axis];
       let rects=[[0,0,1,1]];
-      if(b.solid)for(let j=0;j<shapes.length&&rects.length;j++){
-        const c=shapes[j];if(j===index||!c.solid)continue;
+      if(b.solid)for(const {b:c,i:j} of solids){
+        if(!rects.length)break;
+        if(j===index)continue;
         const min=lo(c,axis),max=hi(c,axis);
         const exterior=sign>0?min<=plane+eps&&max>plane+eps:max>=plane-eps&&min<plane-eps;
         const coincident=j>index&&(sign>0?Math.abs(max-plane)<=eps&&min<plane-eps:Math.abs(min-plane)<=eps&&max>plane+eps);
@@ -145,7 +148,7 @@ const materials={
   trim:[.90,.56,.23], zinc:[.48,.53,.54]
 };
 const bounds={minX:-132,maxX:128,minZ:-100,maxZ:72};
-function surface(x,y,z,w,d,color){box(x,y-.06,z,w,.06,d,color,false)}
+function surface(x,y,z,w,d,color){shapes.push({x,y:y-.06,z,w,h:.06,d,color,solid:false,grid:false,topOnly:true})}
 function roofEdge(x,y,z,w,d,openings=[]){
   const m=materials;
   for(const [side,length] of [['north',w],['south',w],['west',d],['east',d]]){
@@ -450,6 +453,81 @@ function refineDistrictLinks(){
 }
 refineDistrictLinks();
 
+function beamBetween(a,b,width,depth,color){
+  const sub=(u,v)=>u.map((x,i)=>x-v[i]),cross=(u,v)=>[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  const unit=v=>{const l=Math.hypot(...v);return l>1e-8?v.map(x=>x/l):[0,0,0]};
+  const axis=unit(sub(b,a));
+  if(!Math.hypot(...axis))return;
+  const u=unit(cross(axis,Math.abs(axis[1])>.95?[1,0,0]:[0,1,0])),v=cross(axis,u);
+  const corners=p=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>p.map((x,k)=>x+i*u[k]*width/2+j*v[k]*depth/2));
+  const A=corners(a),B=corners(b);
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    triangle(A[i],A[j],B[j],color);triangle(A[i],B[j],B[i],color);
+  }
+  triangle(A[0],A[2],A[1],color);triangle(A[0],A[3],A[2],color);
+  triangle(B[0],B[1],B[2],color);triangle(B[0],B[2],B[3],color);
+}
+function improveBuiltDetails(){
+  const m=materials,c=civicMaterials;
+  for(const [x,z,y] of [[-76,-22,5.4],[-61,-21,5.4],[-101,-22,6.3],[-92,-19,6.3],[-77,21,4.1],[-63,17,4.1],[42,-43,8.4],[48,-36,8.4],[85,-44,5.6]]){
+    ringModel(x+.48,z+.48,[[y+.68,.34],[y+.73,.34],[y+.75,0]],14,[m.shadow]);
+    for(let j=-2;j<=2;j++)box(x+.18,y+.755,z+.47+j*.095,.6,.025,.035,m.zinc,false);
+  }
+  for(const z of [-17.75,-13.25]){
+    beamBetween([-83.9,5.12,z],[-81.5,4.14,z],.13,.13,m.steel);
+    beamBetween([-81.5,4.14,z],[-79.1,5.12,z],.13,.13,m.steel);
+  }
+  for(const x of [-69.75,-65.25]){
+    beamBetween([x,5.06,-6.8],[x,3.55,-1.9],.14,.14,m.steel);
+    beamBetween([x,3.55,-1.9],[x,5.06,4.8],.14,.14,m.steel);
+  }
+  for(const z of [-37.7,-34.3]){
+    beamBetween([62.1,5.18,z],[65.95,3.9,z],.16,.16,c.charcoal);
+    beamBetween([65.95,3.9,z],[69.9,5.18,z],.16,.16,c.charcoal);
+  }
+  for(const x of [54.05,57.95,76.05,79.95]){
+    beamBetween([x,.12,-14],[x,5.42,-28],.14,.17,c.charcoal);
+  }
+  for(const z of [-42.95,-39.05])beamBetween([60,5.72,z],[54,8.22,z],.13,.14,c.charcoal);
+  for(const [x,z,w] of [[-77,-6.98,3.6],[-72,-6.98,3.6],[-101,-6.98,3.6],[-78,27.02,3.6],[-73,27.02,3.6]]){
+    for(const dx of [-.22,w+.22]){
+      ringModel(x+dx,z+.32,[[0,.09],[.72,.09],[.78,.05],[.80,0]],10,[m.trim,m.trim,m.steel]);
+      boxes.push({x:x+dx-.09,y:0,z:z+.23,w:.18,h:.8,d:.18});
+    }
+  }
+}
+improveBuiltDetails();
+function buildRenderBatches(vertices,cellSize=32){
+  const cells=new Map();
+  for(let i=0;i<vertices.length;i+=30){
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    for(let j=0;j<3;j++)for(let k=0;k<3;k++){
+      const v=vertices[i+j*10+k];min[k]=Math.min(min[k],v);max[k]=Math.max(max[k],v);
+    }
+    const large=max[0]-min[0]>cellSize||max[2]-min[2]>cellSize;
+    const key=large?'large':Math.floor((min[0]+max[0])/(2*cellSize))+','+Math.floor((min[2]+max[2])/(2*cellSize));
+    let batch=cells.get(key);
+    if(!batch){batch={min:[...min],max:[...max],data:[]};cells.set(key,batch)}
+    for(let k=0;k<3;k++){batch.min[k]=Math.min(batch.min[k],min[k]);batch.max[k]=Math.max(batch.max[k],max[k])}
+    for(let j=0;j<30;j++)batch.data.push(vertices[i+j]);
+  }
+  const data=new Float32Array(vertices.length),batches=[];let offset=0;
+  for(const b of cells.values()){
+    data.set(b.data,offset);
+    batches.push({min:b.min,max:b.max,first:offset/10,count:b.data.length/10});
+    offset+=b.data.length;
+  }
+  return {data,batches};
+}
+function visibleBatch(batch,m){
+  for(let axis=0;axis<3;axis++)for(const sign of [-1,1]){
+    const a=m[3]+sign*m[axis],b=m[7]+sign*m[axis+4],c=m[11]+sign*m[axis+8],d=m[15]+sign*m[axis+12];
+    if(a*(a>=0?batch.max[0]:batch.min[0])+b*(b>=0?batch.max[1]:batch.min[1])+c*(c>=0?batch.max[2]:batch.min[2])+d<-.001)return false;
+  }
+  return true;
+}
+
 function createCollisionIndex(colliders,cellSize=16){
   const cells=new Map();
   for(const b of colliders){
@@ -471,11 +549,11 @@ function createCollisionIndex(colliders,cellSize=16){
 }
 const nearbyBoxes=createCollisionIndex(boxes);
 
-const vertices=buildMesh(shapes).concat(sculptedVertices);
-const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
+const renderWorld=buildRenderBatches(buildMesh(shapes).concat(sculptedVertices));
+const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,renderWorld.data,gl.STATIC_DRAW);
 for(const [location,offset,size] of [[locations.position,0,3],[locations.normal,12,3],[locations.color,24,3],[locations.grid,36,1]]){if(location<0)continue;gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,gl.FLOAT,false,40,offset)}
 gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
-const fog=[.76,.82,.83];gl.clearColor(...fog,1);gl.uniform3fv(locations.fog,fog);
+const fog=[.73,.80,.84];gl.clearColor(...fog,1);gl.uniform3fv(locations.fog,fog);
 const player={x:0,y:0,z:10,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,coyote:0,buffer:0,crouched:false,crouchHeld:false,slideTime:0,traversal:null,traverseCooldown:0,wallRun:null,wallUsed:[],wallCooldown:0};
 const previousPose={x:player.x,y:player.y,z:player.z};let stepOffset=0,eyeHeight=1.62,cameraRoll=0;
 function reset(){Object.assign(player,{x:0,y:0,z:10,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,coyote:0,buffer:0,crouched:false,crouchHeld:false,slideTime:0,traversal:null,traverseCooldown:0,wallRun:null,wallUsed:[],wallCooldown:0});Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});stepOffset=0;eyeHeight=1.62;cameraRoll=0;jumpQueued=false}
@@ -771,7 +849,7 @@ function render(elapsed){resize();const alpha=active?Math.min(1,accumulator/fixe
   const eyeX=mix(previousPose.x,player.x),eyeZ=mix(previousPose.z,player.z),feet=mix(previousPose.y,player.y);
   let eyeY=feet+eyeHeight+stepOffset*alpha;
   for(const b of nearbyBoxes(eyeX,eyeZ,2)){if(eyeX>b.x-.10&&eyeX<b.x+b.w+.10&&eyeZ>b.z-.10&&eyeZ<b.z+b.d+.10&&b.y>feet+.5&&b.y<feet+1.85)eyeY=Math.min(eyeY,b.y-.10)}
-  const eye=[eyeX,eyeY,eyeZ];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.12,135),camera(...eye,player.yaw,player.pitch,cameraRoll));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.drawArrays(gl.TRIANGLES,0,vertices.length/10)}
+  const eye=[eyeX,eyeY,eyeZ];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.12,135),camera(...eye,player.yaw,player.pitch,cameraRoll));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);for(const batch of renderWorld.batches)if(visibleBatch(batch,vp))gl.drawArrays(gl.TRIANGLES,batch.first,batch.count)}
 let previous=performance.now(),lastHud=0;const fixed=1/120;
 function frame(now){const elapsed=Math.min(.1,(now-previous)/1000);previous=now;if(active){accumulator+=elapsed;while(accumulator>=fixed){step(fixed);accumulator-=fixed}if(now-lastHud>100){speedLabel.textContent=Math.hypot(player.vx,player.vz).toFixed(1);document.getElementById('hint').textContent=dragMode?'Drag to look / R Reset / Esc Pause':'R Reset / Esc Pause';lastHud=now}}render(elapsed);requestAnimationFrame(frame)}
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();error.textContent='Graphics context lost. Reload to restart.';error.style.display='block';start.disabled=true});
