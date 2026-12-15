@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.3</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.4</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div class="controls">
       <span>Move</span><div class="keyset"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
@@ -69,11 +69,11 @@ function fail(message){error.textContent=message;error.style.display='block';sta
 if(!gl)fail('WebGL is unavailable on this device.');
 const derivatives=!!gl.getExtension('OES_standard_derivatives');
 const vertexSource='attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGrid;uniform mat4 uViewProjection;varying vec3 vWorld;varying vec3 vColor;varying float vGrid;varying mediump vec3 vNormal;void main(){vWorld=aPosition;vGrid=aGrid;vec3 n=normalize(aNormal);vNormal=n;float sky=clamp(n.y*0.5+0.5,0.0,1.0);float sun=max(dot(n,normalize(vec3(-0.6,0.9,0.35))),0.0);vec3 ambient=mix(vec3(0.46,0.47,0.45),vec3(0.69,0.75,0.80),sky);vec3 light=ambient+sun*vec3(0.34,0.31,0.25);vColor=aColor*light;gl_Position=uViewProjection*vec4(aPosition,1.0);}';
-const fragmentSource=(derivatives?'#extension GL_OES_standard_derivatives : enable\n#define FILTER_GRID\n':'')+'#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+"varying vec3 vWorld;\nvarying vec3 vColor;\nvarying float vGrid;\nvarying mediump vec3 vNormal;\nuniform vec3 uEye;\nuniform vec3 uFog;\nuniform sampler2D uMaterial;\nuniform sampler2D uDetail;\nfloat joint(vec2 uv,vec2 spacing){\n#ifdef FILTER_GRID\n  vec2 d=abs(fract(uv/spacing+0.5)-0.5)*spacing;\n  vec2 w=clamp(fwidth(uv),vec2(0.001),vec2(4.0));\n  vec2 c=clamp((min(d+w*0.5,vec2(0.012))-max(d-w*0.5,vec2(-0.012)))/w,0.0,1.0);\n  return max(c.x,c.y);\n#else\n  return 0.0;\n#endif\n}\nvoid main(){\n  vec3 normal=normalize(vNormal),n=abs(normal),view=normalize(uEye-vWorld),color=vColor;\n  float distanceToEye=length(vWorld-uEye);\n  vec2 uv=n.y>0.63?vWorld.xz:(n.x>n.z?vWorld.zy:vWorld.xy);\n  float id=floor(vGrid+0.5),detail=1.0-smoothstep(45.0,95.0,distanceToEye),pattern=0.5,amount=0.0;\n  if(id==1.0||id==2.0){pattern=texture2D(uMaterial,uv*0.52).r;amount=0.32;}\n  else if(id==3.0){pattern=texture2D(uMaterial,uv*0.88).g;amount=0.30;}\n  else if(id==4.0){pattern=texture2D(uMaterial,uv*1.18).b;amount=0.48;}\n  else if(id==5.0){pattern=texture2D(uMaterial,uv*vec2(0.45,2.2)).a;amount=0.21;}\n  else if(id==6.0){pattern=texture2D(uDetail,uv*vec2(0.36,1.6)).r;amount=0.52;}\n  else if(id==8.0){pattern=texture2D(uDetail,uv*0.94).g;amount=0.56;}\n  else if(id==9.0){pattern=texture2D(uDetail,uv*vec2(1.5,0.35)).b;amount=0.56;}\n  else if(id==10.0){pattern=texture2D(uDetail,uv*0.52).a;amount=0.30;}\n  color*=1.0+(pattern-0.5)*amount*2.0*detail;\n  if(id==1.0||id==3.0){\n    float spacing=id==1.0?4.0:1.6;\n    float j=joint(vWorld.xz,vec2(spacing))*step(0.65,n.y)*(1.0-smoothstep(15.0,40.0,distanceToEye));\n    color=mix(color,color*0.69,j);\n  }\n  if(id==10.0&&n.y<0.4){\n    float j=joint(uv,vec2(2.0,0.8))*(1.0-smoothstep(18.0,45.0,distanceToEye));\n    color=mix(color,color*0.80,j);\n  }\n  if(id==7.0){\n    vec3 reflected=reflect(-view,normal);\n    float fresnel=pow(1.0-clamp(abs(dot(view,normal)),0.0,1.0),3.0);\n    float horizon=smoothstep(-0.10,0.70,reflected.y);\n    vec3 sky=mix(vec3(0.38,0.43,0.43),vec3(0.68,0.82,0.91),horizon);\n    float glint=pow(max(dot(reflected,normalize(vec3(-0.6,0.9,0.35))),0.0),36.0);\n    color=mix(color,sky,0.30+0.42*fresnel)+glint*0.12;\n  }else if(id==5.0){\n    vec3 halfVector=normalize(view+normalize(vec3(-0.6,0.9,0.35)));\n    color+=vec3(0.17,0.18,0.19)*pow(max(dot(normal,halfVector),0.0),28.0);\n  }\n  if(id==2.0||id==10.0)color*=1.0-0.11*(1.0-smoothstep(0.0,1.1,vWorld.y))*(1.0-n.y);\n  float fog=smoothstep(55.0,130.0,distanceToEye);\n  gl_FragColor=vec4(mix(color,uFog,fog),1.0);\n}";
+const fragmentSource=(derivatives?'#extension GL_OES_standard_derivatives : enable\n#define FILTER_GRID\n':'')+'#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+"varying vec3 vWorld;\nvarying vec3 vColor;\nvarying float vGrid;\nvarying mediump vec3 vNormal;\nuniform vec3 uEye;\nuniform vec3 uFog;\nuniform sampler2D uMaterial;\nuniform sampler2D uDetail;\nuniform vec4 uBody;\nuniform float uCharacter;\nfloat joint(vec2 uv,vec2 spacing){\n#ifdef FILTER_GRID\n  vec2 d=abs(fract(uv/spacing+0.5)-0.5)*spacing;\n  vec2 w=clamp(fwidth(uv),vec2(0.001),vec2(4.0));\n  vec2 c=clamp((min(d+w*0.5,vec2(0.012))-max(d-w*0.5,vec2(-0.012)))/w,0.0,1.0);\n  return max(c.x,c.y);\n#else\n  return 0.0;\n#endif\n}\nvoid main(){\n  vec3 normal=normalize(vNormal),n=abs(normal),view=normalize(uEye-vWorld),color=vColor;\n  float distanceToEye=length(vWorld-uEye);\n  vec3 texPos=vWorld;\n  if(uCharacter>0.5){vec3 d=vWorld-uBody.xyz;float c=cos(uBody.w),s=sin(uBody.w);texPos=vec3(c*d.x-s*d.z,d.y,-s*d.x-c*d.z);vec3 nn=vec3(c*normal.x-s*normal.z,normal.y,-s*normal.x-c*normal.z);n=abs(nn);}\n  vec2 uv=n.y>0.63?texPos.xz:(n.x>n.z?texPos.zy:texPos.xy);\n  float id=floor(vGrid+0.5),detail=1.0-smoothstep(45.0,95.0,distanceToEye),pattern=0.5,amount=0.0;\n  if(id==1.0||id==2.0){pattern=texture2D(uMaterial,uv*0.52).r;amount=0.32;}\n  else if(id==3.0){pattern=texture2D(uMaterial,uv*0.88).g;amount=0.30;}\n  else if(id==4.0){pattern=texture2D(uMaterial,uv*1.18).b;amount=0.48;}\n  else if(id==5.0){pattern=texture2D(uMaterial,uv*vec2(0.45,2.2)).a;amount=0.21;}\n  else if(id==6.0){pattern=texture2D(uDetail,uv*vec2(0.36,1.6)).r;amount=0.52;}\n  else if(id==8.0){pattern=texture2D(uDetail,uv*0.94).g;amount=0.56;}\n  else if(id==9.0){pattern=texture2D(uDetail,uv*vec2(1.5,0.35)).b;amount=0.56;}\n  else if(id==10.0){pattern=texture2D(uDetail,uv*0.52).a;amount=0.30;}\n  else if(id==11.0){pattern=texture2D(uMaterial,uv*vec2(8.0,12.0)).g;amount=0.19;}\n  else if(id==12.0){pattern=texture2D(uMaterial,uv*6.0).r;amount=0.055;}\n  else if(id==13.0){pattern=texture2D(uMaterial,uv*7.0).b;amount=0.15;}\n  color*=1.0+(pattern-0.5)*amount*2.0*detail;\n  if(id==1.0||id==3.0){\n    float spacing=id==1.0?4.0:1.6;\n    float j=joint(vWorld.xz,vec2(spacing))*step(0.65,n.y)*(1.0-smoothstep(15.0,40.0,distanceToEye));\n    color=mix(color,color*0.69,j);\n  }\n  if(id==10.0&&n.y<0.4){\n    float j=joint(uv,vec2(2.0,0.8))*(1.0-smoothstep(18.0,45.0,distanceToEye));\n    color=mix(color,color*0.80,j);\n  }\n  if(id==7.0){\n    vec3 reflected=reflect(-view,normal);\n    float fresnel=pow(1.0-clamp(abs(dot(view,normal)),0.0,1.0),3.0);\n    float horizon=smoothstep(-0.10,0.70,reflected.y);\n    vec3 sky=mix(vec3(0.38,0.43,0.43),vec3(0.68,0.82,0.91),horizon);\n    float glint=pow(max(dot(reflected,normalize(vec3(-0.6,0.9,0.35))),0.0),36.0);\n    color=mix(color,sky,0.30+0.42*fresnel)+glint*0.12;\n  }else if(id==5.0){\n    vec3 halfVector=normalize(view+normalize(vec3(-0.6,0.9,0.35)));\n    color+=vec3(0.17,0.18,0.19)*pow(max(dot(normal,halfVector),0.0),28.0);\n  }\n  if(id==2.0||id==10.0)color*=1.0-0.11*(1.0-smoothstep(0.0,1.1,vWorld.y))*(1.0-n.y);\n  float fog=smoothstep(55.0,130.0,distanceToEye);\n  gl_FragColor=vec4(mix(color,uFog,fog),1.0);\n}";
 const worldPrecision=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT)?.precision>0?'highp':'mediump';
 function shader(type,source){source=source.replace(/varying vec3 vWorld/g,'varying '+worldPrecision+' vec3 vWorld').replace(/varying vec3 vColor/g,'varying mediump vec3 vColor').replace(/varying float vGrid/g,'varying mediump float vGrid');const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(s));return s}
 const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vertexSource));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragmentSource));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))fail(gl.getProgramInfoLog(program));gl.useProgram(program);
-const locations={position:gl.getAttribLocation(program,'aPosition'),normal:gl.getAttribLocation(program,'aNormal'),color:gl.getAttribLocation(program,'aColor'),grid:gl.getAttribLocation(program,'aGrid'),view:gl.getUniformLocation(program,'uViewProjection'),eye:gl.getUniformLocation(program,'uEye'),fog:gl.getUniformLocation(program,'uFog'),material:gl.getUniformLocation(program,'uMaterial'),detail:gl.getUniformLocation(program,'uDetail')};
+const locations={position:gl.getAttribLocation(program,'aPosition'),normal:gl.getAttribLocation(program,'aNormal'),color:gl.getAttribLocation(program,'aColor'),grid:gl.getAttribLocation(program,'aGrid'),view:gl.getUniformLocation(program,'uViewProjection'),eye:gl.getUniformLocation(program,'uEye'),fog:gl.getUniformLocation(program,'uFog'),material:gl.getUniformLocation(program,'uMaterial'),detail:gl.getUniformLocation(program,'uDetail'),body:gl.getUniformLocation(program,'uBody'),character:gl.getUniformLocation(program,'uCharacter')};
 
 
 function makeMaterialPixels(size=256){
@@ -745,9 +745,175 @@ const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferDa
 for(const [location,offset,size] of [[locations.position,0,3],[locations.normal,12,3],[locations.color,24,3],[locations.grid,36,1]]){if(location<0)continue;gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,gl.FLOAT,false,40,offset)}
 gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
 const fog=[.73,.80,.84];gl.clearColor(...fog,1);gl.uniform3fv(locations.fog,fog);
+
+const avatarPalette={
+  jacket:[.25,.32,.34], seam:[.19,.24,.25], cuff:[.15,.19,.20],
+  pants:[.26,.28,.29], pantsSeam:[.20,.22,.23],
+  skin:[.66,.46,.34], palm:[.70,.50,.38], nail:[.75,.58,.49],
+  shoe:[.33,.36,.37], sole:[.73,.74,.71], tread:[.20,.22,.22], lace:[.73,.74,.71]
+};
+const avAdd=(a,b)=>a.map((v,i)=>v+b[i]),avSub=(a,b)=>a.map((v,i)=>v-b[i]),avScale=(a,s)=>a.map(v=>v*s);
+const avDot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const avCross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const avUnit=(a,fallback=[0,1,0])=>{const l=Math.hypot(...a);return l>1e-7?avScale(a,1/l):fallback};
+const avMix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const avClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function createBodyState(){return {phase:0,gait:0,sprint:0,crouch:0,slide:0,air:0,reach:0,wall:0,wallSide:0,forward:0,side:0}}
+const bodyState=createBodyState();
+const bodyVertices=new Float32Array(240000);
+function updateBodyState(s,p,dt,enabled=true){
+  dt=enabled?Math.min(.05,dt):0;
+  const speed=Math.hypot(p.vx,p.vz),k=1-Math.exp(-12*dt);
+  const targets={gait:p.grounded?avClamp(speed/3,0,1):0,sprint:avClamp((speed-6)/4,0,1),crouch:p.crouched?1:0,slide:p.slideTime>0?1:0,air:p.grounded?0:1,reach:p.traversal?1:0,wall:p.wallRun?1:0,wallSide:p.wallRun?avClamp(p.wallRun.nx*Math.cos(p.yaw)-p.wallRun.nz*Math.sin(p.yaw),-1,1):0,forward:avClamp((-p.vx*Math.sin(p.yaw)-p.vz*Math.cos(p.yaw))/Math.max(speed,1),-1,1),side:avClamp((p.vx*Math.cos(p.yaw)-p.vz*Math.sin(p.yaw))/Math.max(speed,1),-1,1)};
+  for(const key of Object.keys(targets))s[key]+=(targets[key]-s[key])*k;
+  s.phase=(s.phase+speed*dt*2.9*(p.grounded?1:.15))%(Math.PI*2);
+  return s;
+}
+function legKnee(hip,ankle,side){
+  const delta=avSub(ankle,hip),d=avClamp(Math.hypot(...delta),.06,.8599),axis=avUnit(delta);
+  const upper=.43,lower=.43,a=(upper*upper-lower*lower+d*d)/(2*d);
+  const bend=avUnit(avSub([side*.09,0,1],avScale(axis,avDot([side*.09,0,1],axis))),[0,0,1]);
+  return avAdd(avAdd(hip,avScale(axis,a)),avScale(bend,Math.sqrt(Math.max(0,upper*upper-a*a))));
+}
+function bodyPose(p,s){
+  const crouch=s.crouch,slide=s.slide,air=s.air,reach=s.reach,wall=s.wall;
+  const pelvisY=.91-.47*crouch-.13*slide;
+  const hipZ=-.065-.045*slide;
+  const shoulderY=1.42-.66*crouch-.11*slide;
+  const shoulderZ=-.055+.12*crouch+.07*s.sprint+.09*reach;
+  const pelvis=[0,pelvisY,hipZ],chest=[0,shoulderY,shoulderZ];
+  const legs=[],arms=[];
+  for(const side of [-1,1]){
+    const phase=s.phase+(side===1?Math.PI:0),stride=Math.sin(phase),lift=Math.max(0,Math.cos(phase));
+    const gait=s.gait*(1-slide)*(1-reach),swing=stride*(.22+.13*s.sprint)*gait;
+    const hip=[side*.105,pelvisY,hipZ];
+    let ankle=[side*(.105+.045*crouch)+s.side*swing*.55,.105+lift*.13*gait,.01+swing*s.forward];
+    ankle=avMix(ankle,[side*.16,.115,.69],slide);
+    ankle=avMix(ankle,[side*.14,.20+.16*(side===1?1:0),.22+side*.07],air*(1-slide)*.75);
+    ankle=avMix(ankle,[side*.14,.28,.26],reach*.75);
+    const knee=legKnee(hip,ankle,side);
+    legs.push({hip,knee,ankle,side});
+    const shoulder=[side*.207,shoulderY-.025,shoulderZ];
+    const pump=-stride*gait;
+    let elbow=[side*(.29+.025*s.sprint),shoulderY-.27+.045*pump,shoulderZ+.115+.11*pump];
+    let wrist=[side*(.235+.024*s.sprint),shoulderY-.29+.12*pump,shoulderZ+.405+.08*pump];
+    const lookUp=avClamp(p.pitch,0,.6),lookDown=avClamp(-p.pitch,0,1.5);
+    wrist[1]+=.08*lookUp-.12*lookDown;
+    elbow[1]-=.045*lookDown;
+    elbow=avMix(elbow,[side*.31,shoulderY-.12,shoulderZ+.22],reach);
+    wrist=avMix(wrist,[side*.30,shoulderY+.03,shoulderZ+.51],reach);
+    elbow=avMix(elbow,[side*.32,shoulderY-.16,shoulderZ+.14],slide);
+    wrist=avMix(wrist,[side*.36,shoulderY-.22,shoulderZ+.34],slide);
+    const wallArm=wall*Math.max(0,side*s.wallSide);
+    elbow=avMix(elbow,[side*.42,shoulderY-.13,shoulderZ+.10],wallArm);
+    wrist=avMix(wrist,[side*.49,shoulderY-.02,shoulderZ+.27],wallArm);
+    const limit=(origin,target,max)=>{const d=avSub(target,origin),l=Math.hypot(...d);return l>max?avAdd(origin,avScale(d,max/l)):target};
+    elbow=limit(shoulder,elbow,.335);
+    wrist=limit(elbow,wrist,.285);
+    arms.push({shoulder,elbow,wrist,side});
+  }
+  return {pelvis,chest,legs,arms};
+}
+function writeBodyMesh(p,s,origin,out=bodyVertices){
+  const pose=bodyPose(p,s),m=avatarPalette,cy=Math.cos(p.yaw),sy=Math.sin(p.yaw);
+  let used=0;
+  const emit=(pos,n,color,material)=>{
+    if(used+10>out.length)throw Error('Character vertex buffer capacity exceeded');
+    out[used++]=origin[0]+cy*pos[0]-sy*pos[2];
+    out[used++]=origin[1]+pos[1];
+    out[used++]=origin[2]-sy*pos[0]-cy*pos[2];
+    out[used++]=cy*n[0]-sy*n[2];out[used++]=n[1];out[used++]=-sy*n[0]-cy*n[2];
+    out[used++]=color[0];out[used++]=color[1];out[used++]=color[2];out[used++]=material;
+  };
+  const face=(a,b,c,color,mat)=>{emit(a.p,a.n,color,mat);emit(c.p,c.n,color,mat);emit(b.p,b.n,color,mat)};
+  function tube(rings,sides,color,mat,reference=[1,0,0]){
+    const mesh=rings.map((ring,i)=>{
+      const [center,rx,ry]=ring;
+      const prev=rings[Math.max(0,i-1)][0],next=rings[Math.min(rings.length-1,i+1)][0];
+      const t=avUnit(avSub(next,prev)),ref=Math.abs(avDot(t,reference))>.96?[0,0,1]:reference;
+      const u=avUnit(avSub(ref,avScale(t,avDot(ref,t)))),v=avCross(t,u);
+      const result=[];
+      for(let j=0;j<sides;j++){
+        const angle=j*2*Math.PI/sides,c=Math.cos(angle),q=Math.sin(angle);
+        result.push({p:avAdd(center,avAdd(avScale(u,c*rx),avScale(v,q*ry))),n:avUnit(avAdd(avScale(u,c/Math.max(rx,.001)),avScale(v,q/Math.max(ry,.001))))});
+      }
+      return result;
+    });
+    for(let i=0;i<mesh.length-1;i++)for(let j=0;j<sides;j++){
+      const k=(j+1)%sides,A=mesh[i][j],B=mesh[i][k],C=mesh[i+1][j],D=mesh[i+1][k];
+      face(A,B,D,color,mat);face(A,D,C,color,mat);
+    }
+    for(const end of [0,mesh.length-1]){
+      const n=avUnit(avSub(rings[end][0],rings[end===0?1:end-1][0]));
+      const center={p:rings[end][0],n};
+      for(let j=0;j<sides;j++){
+        const A={p:mesh[end][j].p,n},B={p:mesh[end][(j+1)%sides].p,n};
+        if(end===0)face(center,B,A,color,mat);else face(center,A,B,color,mat);
+      }
+    }
+  }
+  const [px,py,pz]=pose.pelvis,[cx,cy2,cz]=pose.chest;
+  tube([[[0,py-.12,pz],.135,.09],[[0,py-.045,pz],.185,.117],[[0,py+.055,pz],.187,.114],[[0,py+.12,pz],.158,.104]],18,m.pants,11);
+  tube([[[0,py+.065,pz],.177,.115],[[0,py+.16,pz+.015],.166,.108],[[0,py+(cy2-py)*.56,(pz+cz)/2],.184,.123],[[0,cy2-.095,cz],.225,.128],[[0,cy2+.012,cz],.207,.10],[[0,cy2+.065,cz-.012],.105,.070]],22,m.jacket,11);
+  tube([[[0,py+.065,pz],.181,.118],[[0,py+.098,pz],.179,.116]],18,m.seam,11);
+  for(const leg of pose.legs){
+    const {hip,knee,ankle,side}=leg;
+    const thighMid=avMix(hip,knee,.44),calfMid=avMix(knee,ankle,.45);
+    tube([[hip,.102,.105],[thighMid,.094,.102],[avMix(hip,knee,.85),.078,.080],[knee,.071,.075],[calfMid,.078,.076],[avMix(knee,ankle,.82),.061,.058],[ankle,.047,.048]],14,m.pants,11);
+    const foot=(y,z)=>[ankle[0],ankle[1]+y,ankle[2]+z];
+    tube([[foot(-.075,-.075),.052,.027],[foot(-.075,-.025),.077,.029],[foot(-.075,.10),.083,.029],[foot(-.074,.19),.068,.027],[foot(-.072,.235),.025,.015]],16,m.sole,13);
+    tube([[foot(-.022,-.076),.045,.040],[foot(-.005,-.03),.067,.066],[foot(.002,.04),.071,.062],[foot(-.018,.12),.080,.043],[foot(-.029,.20),.059,.030],[foot(-.036,.235),.020,.014]],16,m.shoe,11);
+    for(let i=0;i<4;i++){
+      const z=.025+i*.025,y=.052-i*.006;
+      tube([[foot(y,z).map((v,k)=>k===0?v-.042:v),.009,.008],[foot(y+.008,z+.012).map((v,k)=>k===0?v+.042:v),.009,.008]],6,m.lace,11);
+    }
+  }
+  for(const arm of pose.arms){
+    const {shoulder,elbow,wrist,side}=arm;
+    const upper=avMix(shoulder,elbow,.42),lower=avMix(elbow,wrist,.50);
+    tube([[shoulder,.087,.092],[upper,.077,.078],[avMix(shoulder,elbow,.86),.061,.063],[elbow,.055,.057],[lower,.056,.053],[avMix(elbow,wrist,.84),.044,.042],[wrist,.039,.038]],14,m.jacket,11);
+    const direction=avUnit(avSub(wrist,elbow),[0,0,1]);
+    const across=avUnit(avSub([1,0,0],avScale(direction,direction[0])));
+    const palmUp=avUnit(avCross(direction,across));
+    const pt=(dist,lateral=0,bend=0)=>avAdd(wrist,avAdd(avScale(direction,dist),avAdd(avScale(across,lateral),avScale(palmUp,bend))));
+    tube([[avMix(elbow,wrist,.86),.046,.044],[wrist,.043,.041]],14,m.cuff,11);
+    tube([[wrist,.032,.028],[pt(.036),.040,.024],[pt(.073),.044,.023],[pt(.104),.039,.020]],16,m.skin,12,across);
+    const spread=[-.028,-.009,.011,.030],lengths=[.067,.083,.079,.060];
+    for(let f=0;f<4;f++){
+      const offset=spread[f]*side,L=lengths[f];
+      const curl=.018+.012*s.gait+.015*s.slide;
+      const root=pt(.091,offset),knuckle=pt(.113,offset*1.10,-.003);
+      const middle=pt(.104+L*.52,offset*1.14,-curl*.45),tip=pt(.104+L,offset*1.19,-curl);
+      tube([[root,.011,.011],[knuckle,.010,.010],[middle,.009,.009],[tip,.006,.006]],8,m.skin,12,across);
+    }
+    const thumbSide=-side;
+    const thumb=pt(.039,thumbSide*.030),joint=pt(.059,thumbSide*.054,-.009),tip=pt(.095,thumbSide*.047,-.021);
+    tube([[thumb,.015,.013],[joint,.013,.012],[tip,.009,.008]],10,m.palm,12,across);
+  }
+  return {count:used/10,used,pose};
+}
+const avatarBuffer=gl.createBuffer();
+function bindGeometry(b){
+  gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  for(const [location,offset,size] of [[locations.position,0,3],[locations.normal,12,3],[locations.color,24,3],[locations.grid,36,1]]){
+    if(location<0)continue;
+    gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,gl.FLOAT,false,40,offset);
+  }
+}
+function drawAvatar(p,elapsed,origin){
+  updateBodyState(bodyState,p,elapsed,active);
+  const mesh=writeBodyMesh(p,bodyState,origin);
+  bindGeometry(avatarBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER,bodyVertices.subarray(0,mesh.used),gl.DYNAMIC_DRAW);
+  gl.uniform4f(locations.body,origin[0],origin[1],origin[2],p.yaw);
+  gl.uniform1f(locations.character,1);
+  gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+  gl.uniform1f(locations.character,0);
+}
+
 const player={x:0,y:0,z:10,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,coyote:0,buffer:0,crouched:false,crouchHeld:false,slideTime:0,traversal:null,traverseCooldown:0,wallRun:null,wallUsed:[],wallCooldown:0};
 const previousPose={x:player.x,y:player.y,z:player.z};let stepOffset=0,eyeHeight=1.62,cameraRoll=0;
-function reset(){Object.assign(player,{x:0,y:0,z:10,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,coyote:0,buffer:0,crouched:false,crouchHeld:false,slideTime:0,traversal:null,traverseCooldown:0,wallRun:null,wallUsed:[],wallCooldown:0});Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});stepOffset=0;eyeHeight=1.62;cameraRoll=0;jumpQueued=false}
+function reset(){Object.assign(player,{x:0,y:0,z:10,vx:0,vy:0,vz:0,yaw:0,pitch:0,grounded:false,coyote:0,buffer:0,crouched:false,crouchHeld:false,slideTime:0,traversal:null,traverseCooldown:0,wallRun:null,wallUsed:[],wallCooldown:0});Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});stepOffset=0;eyeHeight=1.62;cameraRoll=0;Object.assign(bodyState,createBodyState());jumpQueued=false}
 function traversalPlan(p,input,boxes){
   const radius=.34,height=1.78,eps=1e-5;
   if(p.crouched||input.z<=0||p.vy<-8||(p.traverseCooldown||0)>0)return null;
@@ -1040,7 +1206,7 @@ function render(elapsed){resize();const alpha=active?Math.min(1,accumulator/fixe
   const eyeX=mix(previousPose.x,player.x),eyeZ=mix(previousPose.z,player.z),feet=mix(previousPose.y,player.y);
   let eyeY=feet+eyeHeight+stepOffset*alpha;
   for(const b of nearbyBoxes(eyeX,eyeZ,2)){if(eyeX>b.x-.10&&eyeX<b.x+b.w+.10&&eyeZ>b.z-.10&&eyeZ<b.z+b.d+.10&&b.y>feet+.5&&b.y<feet+1.85)eyeY=Math.min(eyeY,b.y-.10)}
-  const eye=[eyeX,eyeY,eyeZ];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.12,135),camera(...eye,player.yaw,player.pitch,cameraRoll));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);for(const batch of renderWorld.batches)if(visibleBatch(batch,vp))gl.drawArrays(gl.TRIANGLES,batch.first,batch.count)}
+  const eye=[eyeX,eyeY,eyeZ];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.12,135),camera(...eye,player.yaw,player.pitch,cameraRoll));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.uniform1f(locations.character,0);bindGeometry(buffer);for(const batch of renderWorld.batches)if(visibleBatch(batch,vp))gl.drawArrays(gl.TRIANGLES,batch.first,batch.count);if(active)drawAvatar(player,elapsed,[eyeX,feet,eyeZ])}
 let previous=performance.now(),lastHud=0;const fixed=1/120;
 function frame(now){const elapsed=Math.min(.1,(now-previous)/1000);previous=now;if(active){accumulator+=elapsed;while(accumulator>=fixed){step(fixed);accumulator-=fixed}if(now-lastHud>100){speedLabel.textContent=Math.hypot(player.vx,player.vz).toFixed(1);document.getElementById('hint').textContent=dragMode?'Drag to look / R Reset / Esc Pause':'R Reset / Esc Pause';lastHud=now}}render(elapsed);requestAnimationFrame(frame)}
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause();error.textContent='Graphics context lost. Reload to restart.';error.style.display='block';start.disabled=true});
