@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div><div id="raceInfo" hidden></div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.2.0</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.2.1</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div id="modeSelect" aria-label="Game mode"><button id="parkMode" aria-pressed="true">Parkour</button><button id="driveMode" aria-pressed="false">Racing</button></div>
     <div class="controls" id="parkControls">
@@ -70,12 +70,12 @@ const gl=canvas.getContext('webgl',{alpha:false,antialias:true,depth:true});
 function fail(message){error.textContent=message;error.style.display='block';start.disabled=true;throw new Error(message)}
 if(!gl)fail('WebGL is unavailable on this device.');
 const derivatives=!!gl.getExtension('OES_standard_derivatives');
-const vertexSource='attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGrid;uniform mat4 uViewProjection;varying vec3 vWorld;varying vec3 vColor;varying float vGrid;varying mediump vec3 vNormal;void main(){vWorld=aPosition;vGrid=aGrid;vec3 n=normalize(aNormal);vNormal=n;float sky=clamp(n.y*0.5+0.5,0.0,1.0);float sun=max(dot(n,normalize(vec3(-0.6,0.9,0.35))),0.0);vec3 ambient=mix(vec3(0.46,0.47,0.45),vec3(0.69,0.75,0.80),sky);vec3 light=ambient+sun*vec3(0.34,0.31,0.25);vColor=aColor*light;gl_Position=uViewProjection*vec4(aPosition,1.0);}';
-const fragmentSource=(derivatives?'#extension GL_OES_standard_derivatives : enable\n#define FILTER_GRID\n':'')+'#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+"varying vec3 vWorld;\nvarying vec3 vColor;\nvarying float vGrid;\nvarying mediump vec3 vNormal;\nuniform vec3 uEye;\nuniform vec3 uFog;\nuniform sampler2D uMaterial;\nuniform sampler2D uDetail;\nuniform vec4 uBody;\nuniform float uCharacter;\nfloat joint(vec2 uv,vec2 spacing){\n#ifdef FILTER_GRID\n  vec2 d=abs(fract(uv/spacing+0.5)-0.5)*spacing;\n  vec2 w=clamp(fwidth(uv),vec2(0.001),vec2(4.0));\n  vec2 c=clamp((min(d+w*0.5,vec2(0.012))-max(d-w*0.5,vec2(-0.012)))/w,0.0,1.0);\n  return max(c.x,c.y);\n#else\n  return 0.0;\n#endif\n}\nvoid main(){\n  vec3 normal=normalize(vNormal),n=abs(normal),view=normalize(uEye-vWorld),color=vColor;\n  float distanceToEye=length(vWorld-uEye);\n  vec3 texPos=vWorld;\n  if(uCharacter>0.5){vec3 d=vWorld-uBody.xyz;float c=cos(uBody.w),s=sin(uBody.w);texPos=vec3(c*d.x-s*d.z,d.y,-s*d.x-c*d.z);vec3 nn=vec3(c*normal.x-s*normal.z,normal.y,-s*normal.x-c*normal.z);n=abs(nn);}\n  vec2 uv=n.y>0.63?texPos.xz:(n.x>n.z?texPos.zy:texPos.xy);\n  float id=floor(vGrid+0.5),detail=1.0-smoothstep(45.0,95.0,distanceToEye),pattern=0.5,amount=0.0;\n  if(id==1.0||id==2.0){pattern=texture2D(uMaterial,uv*0.52).r;amount=0.32;}\n  else if(id==3.0){pattern=texture2D(uMaterial,uv*0.88).g;amount=0.30;}\n  else if(id==4.0){pattern=texture2D(uMaterial,uv*1.18).b;amount=0.48;}\n  else if(id==5.0){pattern=texture2D(uMaterial,uv*vec2(0.45,2.2)).a;amount=0.21;}\n  else if(id==6.0){pattern=texture2D(uDetail,uv*vec2(0.36,1.6)).r;amount=0.52;}\n  else if(id==8.0){pattern=texture2D(uDetail,uv*0.94).g;amount=0.56;}\n  else if(id==9.0){pattern=texture2D(uDetail,uv*vec2(1.5,0.35)).b;amount=0.56;}\n  else if(id==10.0){pattern=texture2D(uDetail,uv*0.52).a;amount=0.30;}\n  else if(id==11.0){pattern=texture2D(uMaterial,uv*vec2(8.0,12.0)).g;amount=0.19;}\n  else if(id==12.0){pattern=texture2D(uMaterial,uv*6.0).r;amount=0.055;}\n  else if(id==13.0){pattern=texture2D(uMaterial,uv*7.0).b;amount=0.15;}\n  color*=1.0+(pattern-0.5)*amount*2.0*detail;\n  if(id==1.0||id==3.0){\n    float spacing=id==1.0?4.0:1.6;\n    float j=joint(vWorld.xz,vec2(spacing))*step(0.65,n.y)*(1.0-smoothstep(15.0,40.0,distanceToEye));\n    color=mix(color,color*0.69,j);\n  }\n  if(id==10.0&&n.y<0.4){\n    float j=joint(uv,vec2(2.0,0.8))*(1.0-smoothstep(18.0,45.0,distanceToEye));\n    color=mix(color,color*0.80,j);\n  }\n  if(id==7.0){\n    vec3 reflected=reflect(-view,normal);\n    float fresnel=pow(1.0-clamp(abs(dot(view,normal)),0.0,1.0),3.0);\n    float horizon=smoothstep(-0.10,0.70,reflected.y);\n    vec3 sky=mix(vec3(0.38,0.43,0.43),vec3(0.68,0.82,0.91),horizon);\n    float glint=pow(max(dot(reflected,normalize(vec3(-0.6,0.9,0.35))),0.0),36.0);\n    color=mix(color,sky,0.30+0.42*fresnel)+glint*0.12;\n  }else if(id==5.0){\n    vec3 halfVector=normalize(view+normalize(vec3(-0.6,0.9,0.35)));\n    color+=vec3(0.17,0.18,0.19)*pow(max(dot(normal,halfVector),0.0),28.0);\n  }\n  if(id==2.0||id==10.0)color*=1.0-0.11*(1.0-smoothstep(0.0,1.1,vWorld.y))*(1.0-n.y);\n  float fog=smoothstep(55.0,130.0,distanceToEye);\n  gl_FragColor=vec4(mix(color,uFog,fog),1.0);\n}";
+const vertexSource='attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColor;attribute float aGrid;uniform mat4 uViewProjection;uniform mat4 uModel;uniform float uModelEnabled;varying vec3 vWorld;varying vec3 vColor;varying float vGrid;varying mediump vec3 vNormal;void main(){vec4 pos=vec4(aPosition,1.0);vec3 n=aNormal;if(uModelEnabled>0.5){pos=uModel*pos;n=mat3(uModel[0].xyz,uModel[1].xyz,uModel[2].xyz)*n;}vWorld=pos.xyz;vGrid=aGrid;n=normalize(n);vNormal=n;float sky=clamp(n.y*0.5+0.5,0.0,1.0);float sun=max(dot(n,normalize(vec3(-0.6,0.9,0.35))),0.0);vec3 ambient=mix(vec3(0.46,0.47,0.45),vec3(0.69,0.75,0.80),sky);vec3 light=ambient+sun*vec3(0.34,0.31,0.25);vColor=aColor*light;gl_Position=uViewProjection*pos;}';
+const fragmentSource=(derivatives?'#extension GL_OES_standard_derivatives : enable\n#define FILTER_GRID\n':'')+'#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+"varying vec3 vWorld;\nvarying vec3 vColor;\nvarying float vGrid;\nvarying mediump vec3 vNormal;\nuniform vec3 uEye;\nuniform vec3 uFog;\nuniform sampler2D uMaterial;\nuniform sampler2D uDetail;\nuniform vec4 uBody;\nuniform float uCharacter;\nfloat joint(vec2 uv,vec2 spacing){\n#ifdef FILTER_GRID\n  vec2 d=abs(fract(uv/spacing+0.5)-0.5)*spacing;\n  vec2 w=clamp(fwidth(uv),vec2(0.001),vec2(4.0));\n  vec2 c=clamp((min(d+w*0.5,vec2(0.012))-max(d-w*0.5,vec2(-0.012)))/w,0.0,1.0);\n  return max(c.x,c.y);\n#else\n  return 0.0;\n#endif\n}\nvoid main(){\n  vec3 normal=normalize(vNormal),n=abs(normal),view=normalize(uEye-vWorld),color=vColor;\n  float distanceToEye=length(vWorld-uEye);\n  vec3 texPos=vWorld;\n  if(uCharacter>0.5){vec3 d=vWorld-uBody.xyz;float c=cos(uBody.w),s=sin(uBody.w);texPos=vec3(c*d.x-s*d.z,d.y,-s*d.x-c*d.z);vec3 nn=vec3(c*normal.x-s*normal.z,normal.y,-s*normal.x-c*normal.z);n=abs(nn);}\n  vec2 uv=n.y>0.63?texPos.xz:(n.x>n.z?texPos.zy:texPos.xy);\n  float id=floor(vGrid+0.5),detail=1.0-smoothstep(45.0,95.0,distanceToEye),pattern=0.5,amount=0.0;\n  if(id==1.0||id==2.0){pattern=texture2D(uMaterial,uv*0.52).r;amount=0.32;}\n  else if(id==3.0){pattern=texture2D(uMaterial,uv*0.88).g;amount=0.30;}\n  else if(id==4.0){pattern=texture2D(uMaterial,uv*1.18).b;amount=0.48;}\n  else if(id==5.0){pattern=texture2D(uMaterial,uv*vec2(0.45,2.2)).a;amount=0.21;}\n  else if(id==6.0){pattern=texture2D(uDetail,uv*vec2(0.36,1.6)).r;amount=0.52;}\n  else if(id==8.0){pattern=texture2D(uDetail,uv*0.94).g;amount=0.56;}\n  else if(id==9.0){pattern=texture2D(uDetail,uv*vec2(1.5,0.35)).b;amount=0.56;}\n  else if(id==10.0){pattern=texture2D(uDetail,uv*0.52).a;amount=0.30;}\n  else if(id==11.0){pattern=texture2D(uMaterial,uv*vec2(8.0,12.0)).g;amount=0.19;}\n  else if(id==12.0){pattern=texture2D(uMaterial,uv*6.0).r;amount=0.055;}\n  else if(id==13.0){pattern=texture2D(uMaterial,uv*7.0).b;amount=0.15;}\n  color*=1.0+(pattern-0.5)*amount*2.0*detail;\n  if(id==1.0||id==3.0){\n    float spacing=id==1.0?4.0:1.6;\n    float j=joint(vWorld.xz,vec2(spacing))*step(0.65,n.y)*(1.0-smoothstep(15.0,40.0,distanceToEye));\n    color=mix(color,color*0.69,j);\n  }\n  if(id==10.0&&n.y<0.4){\n    float j=joint(uv,vec2(2.0,0.8))*(1.0-smoothstep(18.0,45.0,distanceToEye));\n    color=mix(color,color*0.80,j);\n  }\n  if(id==7.0){\n    vec3 reflected=reflect(-view,normal);\n    float fresnel=pow(1.0-clamp(abs(dot(view,normal)),0.0,1.0),3.0);\n    float horizon=smoothstep(-0.10,0.70,reflected.y);\n    vec3 sky=mix(vec3(0.38,0.43,0.43),vec3(0.68,0.82,0.91),horizon);\n    float glint=pow(max(dot(reflected,normalize(vec3(-0.6,0.9,0.35))),0.0),36.0);\n    color=mix(color,sky,0.30+0.42*fresnel)+glint*0.12;\n  }else if(id==14.0){\n    vec3 reflected=reflect(-view,normal);float highlight=pow(max(dot(reflected,normalize(vec3(-0.6,0.9,0.35))),0.0),42.0);float fresnel=pow(1.0-clamp(abs(dot(view,normal)),0.0,1.0),4.0);color=color*(0.85+0.25*max(normal.y,0.0))+vec3(0.27,0.30,0.32)*fresnel+highlight*0.45;\n  }else if(id==5.0){\n    vec3 halfVector=normalize(view+normalize(vec3(-0.6,0.9,0.35)));\n    color+=vec3(0.17,0.18,0.19)*pow(max(dot(normal,halfVector),0.0),28.0);\n  }\n  if(id==2.0||id==10.0)color*=1.0-0.11*(1.0-smoothstep(0.0,1.1,vWorld.y))*(1.0-n.y);\n  float fog=smoothstep(55.0,130.0,distanceToEye);\n  gl_FragColor=vec4(mix(color,uFog,fog),1.0);\n}";
 const worldPrecision=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT)?.precision>0?'highp':'mediump';
 function shader(type,source){source=source.replace(/varying vec3 vWorld/g,'varying '+worldPrecision+' vec3 vWorld').replace(/varying vec3 vColor/g,'varying mediump vec3 vColor').replace(/varying float vGrid/g,'varying mediump float vGrid');const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(s));return s}
 const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vertexSource));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragmentSource));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))fail(gl.getProgramInfoLog(program));gl.useProgram(program);
-const locations={position:gl.getAttribLocation(program,'aPosition'),normal:gl.getAttribLocation(program,'aNormal'),color:gl.getAttribLocation(program,'aColor'),grid:gl.getAttribLocation(program,'aGrid'),view:gl.getUniformLocation(program,'uViewProjection'),eye:gl.getUniformLocation(program,'uEye'),fog:gl.getUniformLocation(program,'uFog'),material:gl.getUniformLocation(program,'uMaterial'),detail:gl.getUniformLocation(program,'uDetail'),body:gl.getUniformLocation(program,'uBody'),character:gl.getUniformLocation(program,'uCharacter')};
+const locations={position:gl.getAttribLocation(program,'aPosition'),normal:gl.getAttribLocation(program,'aNormal'),color:gl.getAttribLocation(program,'aColor'),grid:gl.getAttribLocation(program,'aGrid'),view:gl.getUniformLocation(program,'uViewProjection'),eye:gl.getUniformLocation(program,'uEye'),fog:gl.getUniformLocation(program,'uFog'),material:gl.getUniformLocation(program,'uMaterial'),detail:gl.getUniformLocation(program,'uDetail'),body:gl.getUniformLocation(program,'uBody'),character:gl.getUniformLocation(program,'uCharacter'),model:gl.getUniformLocation(program,'uModel'),modelEnabled:gl.getUniformLocation(program,'uModelEnabled')};
 
 
 function makeMaterialPixels(size=256){
@@ -1303,7 +1303,7 @@ function chooseMode(mode){
 }
 function carInput(){return {throttle:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),steer:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),handbrake:keys.has('Space')}}
 function makeVehicleMesh(){
-  const v=[],parts=[],paint=[.30,.39,.44],dark=[.13,.16,.17],rubber=[.10,.11,.11],metal=[.47,.49,.50],seat=[.20,.22,.23],trim=[.66,.68,.65];
+  const v=[],parts=[],paint=[.70,.055,.035],dark=[.075,.082,.087],rubber=[.10,.11,.11],metal=[.47,.49,.50],seat=[.20,.22,.23],trim=[.66,.68,.65];
   const box=(x,y,z,w,h,d,color)=>parts.push({x,y,z,w,h,d,color,solid:false,grid:false});
   const leather=[.105,.12,.13],stitch=[.35,.38,.38],screen=[.045,.075,.085];
   const tri=(out,a,b,c,col,mat=11)=>{const n=avUnit(avCross(avSub(b,a),avSub(c,a)));for(const p of [a,b,c])out.push(...p,...n,...col,mat)};
@@ -1312,7 +1312,49 @@ function makeVehicleMesh(){
     for(let i=0;i<points.length-1;i++)for(let j=0;j<8;j++){const k=(j+1)%8,A=points[i][j],B=points[i][k],C=points[i+1][j],D=points[i+1][k];tri(v,A,B,D,paint,5);tri(v,A,D,C,paint,5)}
     for(const i of [0,points.length-1]){const p=points[i],c=[0,(p[0][1]+p[4][1])/2,p[0][2]];for(let j=0;j<8;j++)i===0?tri(v,c,p[(j+1)%8],p[j],paint,5):tri(v,c,p[j],p[(j+1)%8],paint,5)}
   }
-  hull([[-2.10,.72,.34,.61],[-2.03,.82,.28,.69],[-1.78,.90,.25,.76],[-1.36,.94,.24,.82],[-.94,.93,.27,.78],[-.35,.92,.28,.75],[.56,.93,.28,.75],[1.15,.95,.25,.72],[1.62,.91,.26,.67],[1.98,.83,.30,.60],[2.10,.72,.36,.53]]);
+  const profile=[[-2.10,.77,.28,.64],[-2.03,.87,.23,.73],[-1.78,.96,.21,.80],[-1.36,1.00,.20,.85],[-.94,.96,.21,.78],[-.35,.91,.22,.69],[.56,.92,.22,.66],[1.15,.98,.21,.68],[1.62,.96,.22,.60],[1.98,.86,.25,.47],[2.10,.76,.29,.43]];
+  hull(profile);
+  const carbon=[.045,.048,.052],led=[.90,.91,.87],red=[.94,.12,.055];
+  function quad(a,b,c,d,col,mat=11,normal=[0,1,0]){
+    if(avDot(avCross(avSub(b,a),avSub(c,a)),normal)<0){tri(v,a,c,b,col,mat);tri(v,a,d,c,col,mat)}
+    else{tri(v,a,b,c,col,mat);tri(v,a,c,d,col,mat)}
+  }
+  function hoodHeight(z){
+    let k=0;while(k<profile.length-2&&profile[k+1][0]<z)k++;
+    const a=profile[k],b=profile[k+1],t=avClamp((z-a[0])/(b[0]-a[0]),0,1);
+    return a[3]+(b[3]-a[3])*t;
+  }
+  for(const side of [-1,1]){
+    const X=x=>side*x,P=(x,z,offset=.009)=>[X(x),hoodHeight(z)+offset,z];
+    for(const [a,b] of [[1.49,1.62],[1.62,1.80],[1.80,1.98],[1.98,2.045]]){
+      const start=(a-1.49)/.555,end=(b-1.49)/.555;
+      quad(P(.68-.23*start,a),P(.79-.22*start,a),P(.79-.22*end,b),P(.68-.23*end,b),carbon,11);
+      quad(P(.71-.23*start,a,.013),P(.754-.22*start,a,.013),P(.754-.22*end,b,.013),P(.71-.23*end,b,.013),led,0);
+    }
+    quad([X(.930),.31,-.68],[X(.980),.46,-1.28],[X(.982),.64,-1.12],[X(.932),.60,-.40],carbon,11,[side,0,0]);
+    quad([X(.930),.26,-.70],[X(.935),.27,.70],[X(.96),.19,.75],[X(.97),.19,-.78],carbon,11,[side,0,0]);
+    for(const [a,b] of [[-1.76,-1.36],[-1.36,-.99]])quad(P(.40,a),P(.68,a),P(.66,b),P(.40,b),carbon,11);
+    for(let i=0;i<7;i++){
+      const z=-1.70+i*.10;
+      quad(P(.42,z,.022),P(.66,z,.022),P(.66,z+.027,.022),P(.42,z+.027,.022),dark,5);
+    }
+    const center=[X(.60),.56,-2.114];
+    for(let i=0;i<32;i++){
+      const a=i*Math.PI/16,b=(i+1)*Math.PI/16,L=(r,t)=>[center[0]+r*Math.cos(t),center[1]+r*Math.sin(t),center[2]];
+      quad(L(.095,a),L(.095,b),L(.065,b),L(.065,a),red,0,[0,0,-1]);
+    }
+    box(X(.54)-.11,.29,-2.14,.22,.055,.085,carbon);
+  }
+  box(-.64,.27,2.105,1.28,.13,.04,carbon);
+  for(let i=0;i<12;i++)box(-.59+i*.102,.28,2.146,.015,.105,.012,dark);
+  box(-.80,.22,1.92,1.60,.055,.20,carbon);
+  box(-.72,.22,-2.11,1.44,.06,.15,carbon);
+  for(let i=0;i<5;i++)box(-.54+i*.27,.18,-2.10,.045,.11,.15,carbon);
+  for(let i=0;i<8;i++){
+    const z=.70+i*.14;
+    const top=hoodHeight(z);
+    quad([-.023,top+.007,z],[.023,top+.007,z],[.023,hoodHeight(z+.14)+.007,z+.14],[-.023,hoodHeight(z+.14)+.007,z+.14],paint,14);
+  }
   box(-.79,.76,-.79,1.58,.075,1.30,dark);box(-.83,.78,-.78,.12,.31,1.38,paint);box(.71,.78,-.78,.12,.31,1.38,paint);
   box(-.76,.81,.52,1.52,.22,.43,dark);box(-.73,1.03,.56,1.46,.065,.35,seat);box(-.66,.92,.43,1.32,.08,.10,trim);
   function dashStrip(x0,x1,y0,y1,z0,z1,col){
@@ -1346,7 +1388,9 @@ function makeVehicleMesh(){
   for(const side of [-1,1]){
     beam([side*.79,1.03,.78],[side*.65,1.54,.24],.075,.085,paint);beam([side*.79,1.02,-.77],[side*.65,1.54,-.55],.09,.10,paint);
     beam([side*.65,1.54,-.55],[side*.65,1.54,.24],.08,.08,dark);
-    box(side*.94-.08,1.04,.40,.16,.07,.22,dark);box(side*.64-.14,.51,1.96,.28,.10,.10,[.83,.85,.78]);box(side*.65-.13,.54,-2.075,.26,.10,.065,[.65,.15,.12]);
+    beam([side*.79,1.025,.43],[side*1.005,1.04,.38],.045,.045,carbon);
+    box(side*.99-.09,1.015,.28,.18,.075,.21,paint);
+    box(side*.99-.075,1.025,.267,.15,.05,.012,[.39,.48,.53]);
   }
   box(-.65,1.52,-.55,1.30,.07,.79,paint);
   box(-.61,1.51,-.52,1.22,.009,.72,leather);
@@ -1366,9 +1410,27 @@ function makeVehicleMesh(){
     const a=i*2*Math.PI/N,b=(i+1)*2*Math.PI/N,[x,r]=rings[j],[X,R]=rings[j+1],A=pt(x,r,a),B=pt(x,r,b),C=pt(X,R,a),D=pt(X,R,b);
     tri(wheel,A,B,D,rubber,13);tri(wheel,A,D,C,rubber,13);
   }
-  for(const side of [-1,1])for(let i=0;i<N;i++){
-    const a=i*2*Math.PI/N,b=(i+1)*2*Math.PI/N,x=side*.121,A=pt(x,.265,a),B=pt(x,.265,b),C=[x,0,0];const col=i%8<3?dark:metal;
-    if(side===1)tri(wheel,C,A,B,col,5);else tri(wheel,C,B,A,col,5);
+  function wheelQuad(a,b,c,d,col,mat,side){
+    if(avCross(avSub(b,a),avSub(c,a))[0]*side<0){tri(wheel,a,c,b,col,mat);tri(wheel,a,d,c,col,mat)}
+    else{tri(wheel,a,b,c,col,mat);tri(wheel,a,c,d,col,mat)}
+  }
+  for(const side of [-1,1]){
+    const x=side*.121;
+    for(let i=0;i<N;i++){
+      const a=i*2*Math.PI/N,b=(i+1)*2*Math.PI/N;
+      wheelQuad(pt(x,.265,a),pt(x,.265,b),pt(x,.233,b),pt(x,.233,a),metal,5,side);
+      wheelQuad(pt(side*.08,.219,a),pt(side*.08,.219,b),pt(side*.08,.045,b),pt(side*.08,.045,a),dark,5,side);
+      wheelQuad(pt(x,.077,a),pt(x,.077,b),pt(x,.033,b),pt(x,.033,a),metal,5,side);
+    }
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5;
+      wheelQuad(pt(x,.068,a-.22),pt(x,.232,a-.065),pt(x,.232,a+.075),pt(x,.068,a+.22),metal,5,side);
+      wheelQuad(pt(x,.07,a+.20),pt(x,.232,a+.30),pt(x,.232,a+.36),pt(x,.07,a+.33),metal,5,side);
+    }
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5;
+      wheelQuad(pt(side*.124,.045,a-.12),pt(side*.124,.061,a-.10),pt(side*.124,.061,a+.10),pt(side*.124,.045,a+.12),dark,5,side);
+    }
   }
   const tor=(a,b)=>[(.17+.024*Math.cos(b))*Math.cos(a),(.17+.024*Math.cos(b))*Math.sin(a),.024*Math.sin(b)];
   for(let i=0;i<32;i++)for(let j=0;j<8;j++){
@@ -1380,33 +1442,43 @@ function makeVehicleMesh(){
     tri(steering,A,B,C,metal);tri(steering,B,D,C,metal);tri(steering,A,C,B,metal);tri(steering,B,C,D,metal);
   }
   for(let j=0;j<24;j++){const a=j*2*Math.PI/24,b=(j+1)*2*Math.PI/24;tri(steering,[0,0,-.027],[.065*Math.cos(b),.065*Math.sin(b),-.027],[.065*Math.cos(a),.065*Math.sin(a),-.027],dark)}
+  for(let i=0;i<v.length;i+=10){if(v[i+1]>.70){v[i+1]=.70+(v[i+1]-.70)*.77;const n=avUnit([v[i+3],v[i+4]/.77,v[i+5]]);v[i+3]=n[0];v[i+4]=n[1];v[i+5]=n[2]}if(v[i+6]===paint[0]&&v[i+7]===paint[1])v[i+9]=14;}
   return {body:new Float32Array(v),wheel:new Float32Array(wheel),steering:new Float32Array(steering)};
 }
 const vehicleMesh=makeVehicleMesh(),vehicleBuffer=gl.createBuffer();
-const vehicleVertices=new Float32Array(vehicleMesh.body.length+4*vehicleMesh.wheel.length+vehicleMesh.steering.length);
-function writeVehicle(c,out=vehicleVertices){
-  const cy=Math.cos(c.yaw),sy=Math.sin(c.yaw);let i=0;
-  function append(data,offset,rotation=0,spin=0,wheelAngle=0,bodyTilt=true){
-    const cr=Math.cos(rotation),sr=Math.sin(rotation),cs=Math.cos(spin),ss=Math.sin(spin),cw=Math.cos(wheelAngle),sw=Math.sin(wheelAngle);
-    const transform=(x,y,z)=>{const X=x*cw-y*sw,Y0=x*sw+y*cw,Y=Y0*cs-z*ss,Z=Y0*ss+z*cs;return [X*cr-Z*sr,Y,X*sr+Z*cr]};
-    for(let j=0;j<data.length;j+=30)for(const k of [0,20,10]){
-      const a=j+k,p=transform(data[a],data[a+1],data[a+2]),n=transform(data[a+3],data[a+4],data[a+5]);
-      let x=p[0]+offset[0],y=p[1]+offset[1],z=p[2]+offset[2];
-      if(bodyTilt){const roll=c.bodyRoll||0,pitch=c.bodyPitch||0;y+=x*Math.sin(roll)-z*Math.sin(pitch);const ny=n[1];n[1]+=n[0]*Math.sin(roll)-n[2]*Math.sin(pitch);n[0]-=ny*Math.sin(roll);n[2]+=ny*Math.sin(pitch)}
-      out[i++]=c.x+cy*x-sy*z;out[i++]=y;out[i++]=c.z-sy*x-cy*z;
-      out[i++]=cy*n[0]-sy*n[2];out[i++]=n[1];out[i++]=-sy*n[0]-cy*n[2];for(let q=6;q<10;q++)out[i++]=data[a+q];
-    }
+const vehicleParts={};
+const vehicleData=new Float32Array(vehicleMesh.body.length+vehicleMesh.wheel.length+vehicleMesh.steering.length);
+let vehicleOffset=0;
+for(const [name,data] of Object.entries(vehicleMesh)){
+  vehicleData.set(data,vehicleOffset);vehicleParts[name]={first:vehicleOffset/10,count:data.length/10};vehicleOffset+=data.length;
+}
+gl.bindBuffer(gl.ARRAY_BUFFER,vehicleBuffer);gl.bufferData(gl.ARRAY_BUFFER,vehicleData,gl.STATIC_DRAW);
+function vehicleMatrix(c,offset=[0,0,0],steer=0,spin=0,wheelAngle=0,tilt=true){
+  const cy=Math.cos(c.yaw),sy=Math.sin(c.yaw),cs=Math.cos(spin),ss=Math.sin(spin),ct=Math.cos(steer),st=Math.sin(steer),cw=Math.cos(wheelAngle),sw=Math.sin(wheelAngle);
+  const roll=tilt?c.bodyRoll||0:0,pitch=tilt?c.bodyPitch||0:0,cr=Math.cos(roll),sr=Math.sin(roll),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  function rotate(x,y,z){
+    const a=x*cw-y*sw,b=x*sw+y*cw;
+    const Y=b*cs-z*ss,Z=b*ss+z*cs;
+    return [a*ct-Z*st,Y,a*st+Z*ct];
   }
-  append(vehicleMesh.body,[0,0,0]);
-  for(const side of [-1,1])for(const z of [-1.27,1.27])append(vehicleMesh.wheel,[side*.89,.33,z],z>0?c.steer:0,c.wheel,0,false);
-  append(vehicleMesh.steering,[-.39,1.14,.43],0,0,-c.steer*2.5);
-  return i;
+  function world(x,y,z){
+    const Y=y*cp-z*sp,Z=y*sp+z*cp,X=x*cr-Y*sr,H=x*sr+Y*cr;
+    return [cy*X-sy*Z,H,-sy*X-cy*Z];
+  }
+  const axis=(x,y,z)=>world(...rotate(x,y,z));
+  const A=axis(1,0,0),B=axis(0,1,0),C=axis(0,0,1),T=world(...offset);
+  return new Float32Array([...A,0,...B,0,...C,0,c.x+T[0],T[1],c.z+T[2],1]);
 }
 function drawVehicle(c){
-  const used=writeVehicle(c);bindGeometry(vehicleBuffer);gl.bufferData(gl.ARRAY_BUFFER,vehicleVertices.subarray(0,used),gl.DYNAMIC_DRAW);
-  gl.uniform4f(locations.body,c.x,0,c.z,c.yaw);gl.uniform1f(locations.character,1);gl.drawArrays(gl.TRIANGLES,0,used/10);gl.uniform1f(locations.character,0);
+  bindGeometry(vehicleBuffer);
+  gl.uniform4f(locations.body,c.x,0,c.z,c.yaw);gl.uniform1f(locations.character,1);gl.uniform1f(locations.modelEnabled,1);
+  gl.frontFace(gl.CW);
+  const draw=(name,matrix)=>{const p=vehicleParts[name];gl.uniformMatrix4fv(locations.model,false,matrix);gl.drawArrays(gl.TRIANGLES,p.first,p.count)};
+  draw('body',vehicleMatrix(c));
+  for(const side of [-1,1])for(const z of [-1.27,1.27])draw('wheel',vehicleMatrix(c,[side*.89,.33,z],z>0?-c.steer:0,c.wheel,0,false));
+  draw('steering',vehicleMatrix(c,[-.39,1.039,.43],0,0,-c.steer*3.0));
+  gl.frontFace(gl.CCW);gl.uniform1f(locations.modelEnabled,0);gl.uniform1f(locations.character,0);
 }
-
 const keys=new Set();let jumpQueued=false,active=false,dragMode=false,dragging=false,accumulator=0;
 function clearInput(){Object.assign(previousCar,car);keys.clear();jumpQueued=false;accumulator=0;Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});stepOffset=0}
 function pause(){if(!active&&!menu.hidden)return;active=false;dragging=false;clearInput();menu.hidden=false;hud.hidden=true;document.getElementById('startLabel').textContent='Resume';document.getElementById('menuTitle').textContent='Paused';if(!start.disabled)start.focus({preventScroll:true})}
@@ -1451,7 +1523,7 @@ function renderDriving(elapsed){
   const t=active?Math.min(1,accumulator/fixed):1,c={...car,x:previousCar.x+(car.x-previousCar.x)*t,z:previousCar.z+(car.z-previousCar.z)*t,yaw:previousCar.yaw+(car.yaw-previousCar.yaw)*t};
   const k=1-Math.exp(-8*elapsed),speed=Math.hypot(c.vx,c.vz);
   driveRoll+=((c.bodyRoll||0)-driveRoll)*k;drivePitch+=((c.bodyPitch||0)-drivePitch)*k;
-  const cos=Math.cos(c.yaw),sin=Math.sin(c.yaw),eye=[c.x-.39*cos-.01*sin,1.36-.39*Math.sin(driveRoll),c.z+.39*sin-.01*cos];
+  const cos=Math.cos(c.yaw),sin=Math.sin(c.yaw),eye=[c.x-.39*cos+.12*sin,1.215-.39*Math.sin(driveRoll),c.z+.39*sin+.12*cos];
   const vp=multiply(perspective(Math.PI*.47,canvas.width/canvas.height,.055,135),camera(...eye,c.yaw+c.look,c.pitch+drivePitch,driveRoll));
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.uniform1f(locations.character,0);bindGeometry(buffer);
   for(const batch of renderWorld.batches)if(visibleBatch(batch,vp))gl.drawArrays(gl.TRIANGLES,batch.first,batch.count);drawVehicle(c);
