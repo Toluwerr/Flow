@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.5</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.0.6</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div class="controls">
       <span>Move</span><div class="keyset"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
@@ -117,7 +117,7 @@ function buildMesh(shapes){
   return vertices;
 }
 const stone=[.68,.73,.72],dark=[.34,.42,.43],accent=[.92,.57,.23],floorColor=[.49,.56,.55],white=[.83,.85,.80];
-box(-50,-1,-65,100,1,110,floorColor,true,true);
+box(-132,-1,-100,210,1,172,floorColor,true,true);
 box(-18,0,-7,5,5,18,stone);box(13,0,-13,6,7,23,stone);
 box(-5,0,-9,10,.65,4,white);box(-5,0,-17,10,1.3,5,stone);box(-4,0,-25,8,2.0,5,white);
 box(-4,0,-34,8,2.7,6,stone);box(-4,0,-43,8,3.35,6,white);
@@ -137,6 +137,154 @@ box(-10,0,-8,4,1.7,3,stone);box(-10,1.7,-5.13,4,.025,.13,accent,false);
 box(22,0,-22,1,6,29,stone);
 box(19.4,0,-22,1,6,12,stone);
 box(19.4,0,-7,1,6,14,stone);
+
+const materials={
+  concrete:[.65,.68,.67], coping:[.83,.84,.79], steel:[.29,.35,.36],
+  glass:[.27,.42,.46], shadow:[.20,.25,.26], timber:[.52,.43,.33],
+  paving:[.57,.61,.59], asphalt:[.35,.40,.40], planting:[.34,.45,.36],
+  trim:[.90,.56,.23], zinc:[.48,.53,.54]
+};
+const bounds={minX:-132,maxX:78,minZ:-100,maxZ:72};
+function surface(x,y,z,w,d,color){box(x,y-.06,z,w,.06,d,color,false)}
+function roofEdge(x,y,z,w,d,openings=[]){
+  const m=materials;
+  for(const [side,length] of [['north',w],['south',w],['west',d],['east',d]]){
+    let cursor=0;
+    const gaps=openings.filter(o=>o.side===side).sort((a,b)=>a.from-b.from);
+    for(const gap of [...gaps,{from:length,to:length}]){
+      const end=Math.min(length,gap.from);
+      if(end-cursor>.08){
+        if(side==='north'||side==='south')box(x+cursor,y,side==='north'?z:z+d-.18,end-cursor,.48,.18,m.concrete);
+        else box(side==='west'?x:x+w-.18,y,z+cursor,.18,.48,end-cursor,m.concrete);
+      }
+      cursor=Math.max(cursor,gap.to);
+    }
+  }
+}
+function windowBand(x,y,z,w,h){
+  const m=materials;
+  box(x,y,z,w,h,.055,m.shadow,false);
+  box(x+.12,y+.12,z+.06,w-.24,h-.24,.035,m.glass,false);
+  for(let offset=1.45;offset<w-.3;offset+=1.45)box(x+offset,y+.12,z+.105,.055,h-.24,.03,m.steel,false);
+}
+function facade(x,z,w,d,h,kind){
+  const m=materials;
+  box(x,0,z,w,h,d,m.concrete);
+  box(x,h-.22,z-.10,w,.22,.085,m.coping,false);
+  box(x,h-.22,z+d+.015,w,.22,.085,m.coping,false);
+  const bay=kind==='warehouse'?4.2:3.4;
+  for(let offset=.75;offset+bay-.55<w-.3;offset+=bay){
+    const ww=bay-.55;
+    windowBand(x+offset,Math.max(1.3,h-2.05),z+d+.02,ww,1.15);
+    box(x+offset-.18,.25,z+d+.025,.12,h-.55,.085,m.zinc,false);
+  }
+  for(let offset=1;offset<d-1.2;offset+=3.5){
+    box(x-.085,h-1.9,z+offset,.07,1.0,2.1,m.shadow,false);
+    box(x-.13,h-1.78,z+offset+.12,.035,.76,1.86,m.glass,false);
+    box(x+w+.015,h-1.9,z+offset,.07,1.0,2.1,m.shadow,false);
+    box(x+w+.095,h-1.78,z+offset+.12,.035,.76,1.86,m.glass,false);
+  }
+}
+function loadingDoor(x,z,w,h){
+  const m=materials;
+  box(x,0,z,w,h,.09,m.steel,false);
+  for(let y=.28;y<h-.1;y+=.29)box(x+.08,y,z+.105,w-.16,.035,.028,m.zinc,false);
+  box(x-.11,0,z+.01,.10,h+.16,.14,m.coping,false);
+  box(x+w+.01,0,z+.01,.10,h+.16,.14,m.coping,false);
+  box(x-.11,h+.06,z+.01,w+.22,.10,.14,m.coping,false);
+}
+function vent(x,y,z,w,d){
+  const m=materials;
+  box(x,y,z,w,.55,d,m.steel);
+  box(x-.06,y+.55,z-.06,w+.12,.12,d+.12,m.zinc);
+  for(let i=.14;i<w-.12;i+=.22)box(x+i,y+.18,z+d+.025,.095,.20,.035,m.shadow,false);
+}
+function terraces(x,z,count,width,depth,rise,topDirection=1){
+  const m=materials;
+  for(let i=0;i<count;i++){
+    const level=topDirection>0?i+1:count-i;
+    box(x+i*width,0,z,width,level*rise,depth,m.concrete);
+    box(x+i*width+.06,level*rise+.012,z+.12,.12,.025,depth-.24,m.trim,false);
+  }
+}
+function walkway(x,y,z,w,d,axis){
+  const m=materials;
+  box(x,y-.34,z,w,.34,d,m.steel);
+  const alongX=axis==='x',length=alongX?w:d;
+  for(const side of [0,1]){
+    for(let i=.12;i<length-.10;i+=1.5){
+      if(alongX)box(x+i,y,z+side*(d-.09),.09,.72,.09,m.steel);
+      else box(x+side*(w-.09),y,z+i,.09,.72,.09,m.steel);
+    }
+    if(alongX)box(x,y+.70,z+side*(d-.09),w,.09,.09,m.steel);
+    else box(x+side*(w-.09),y+.70,z,.09,.09,d,m.steel);
+  }
+}
+function planter(x,z,w,d){
+  const m=materials;
+  box(x,0,z,w,.53,d,m.concrete);
+  box(x+.12,.53,z+.12,w-.24,.10,d-.24,m.planting);
+  for(let i=.45;i<w-.35;i+=1.1)box(x+i,.63,z+d*.36,.48,.32,d*.28,m.planting,false);
+}
+function bench(x,z){
+  const m=materials;
+  box(x+.12,0,z+.11,.15,.43,.38,m.steel);
+  box(x+1.65,0,z+.11,.15,.43,.38,m.steel);
+  box(x,.43,z,1.92,.09,.59,m.timber);
+  box(x,.52,z+.48,1.92,.30,.09,m.timber);
+}
+function buildFoundryDistrict(){
+  const m=materials;
+  surface(-118,.025,-35,92,65,m.paving);
+  surface(-118,.035,-35,92,4,m.asphalt);
+  surface(-118,.035,30,92,4,m.asphalt);
+  surface(-29,.035,-31,3,61,m.asphalt);
+  facade(-79,-25,24,18,5.4,'warehouse');
+  loadingDoor(-77,-6.84,3.6,3.15);
+  loadingDoor(-72,-6.84,3.6,3.15);
+  roofEdge(-79,5.4,-25,24,18,[{side:'east',from:6,to:14},{side:'west',from:7,to:12},{side:'south',from:9,to:14}]);
+  vent(-76,5.4,-22,2.4,1.5);vent(-61,5.4,-21,2.2,1.6);
+  terraces(-55,-19,4,3.2,8,1.35,-1);
+  facade(-104,-25,20,18,6.3,'office');
+  loadingDoor(-101,-6.84,3.6,3);
+  roofEdge(-104,6.3,-25,20,18,[{side:'east',from:7,to:12}]);
+  vent(-101,6.3,-22,2,1.5);vent(-92,6.3,-19,3.0,1.5);
+  walkway(-84,5.4,-18,5,5,'x');
+  facade(-80,5,24,22,4.1,'warehouse');
+  loadingDoor(-78,27.16,3.6,2.8);loadingDoor(-73,27.16,3.6,2.8);
+  roofEdge(-80,4.1,5,24,22,[{side:'north',from:10,to:15},{side:'east',from:4,to:10}]);
+  vent(-77,4.1,21,2.4,1.5);vent(-63,4.1,17,2.3,1.4);
+  terraces(-56,9,4,3.0,6,1.025,-1);
+  walkway(-69,4.1,-7,5,12,'z');
+  box(-69,0,-2,.45,3.76,.45,m.steel);box(-64.45,0,-2,.45,3.76,.45,m.steel);
+  for(const x of [-43,-36]){planter(x,8,4,2);bench(x,11)}
+  for(const z of [-3,3,16]){box(-39,0,z,.16,3.1,.16,m.steel);box(-39.12,3.1,z-.15,.40,.10,.46,m.coping,false)}
+  for(let x=-114;x<-31;x+=8)surface(x,.045,-32.2,3.8,.12,m.coping);
+  box(-111,0,-3,1.1,.7,2.5,m.concrete);box(-108,0,-3,1.2,1.05,2.5,m.concrete);
+  box(-105,0,-3,1.1,1.4,2.5,m.concrete);
+}
+buildFoundryDistrict();
+function createCollisionIndex(colliders,cellSize=16){
+  const cells=new Map();
+  for(const b of colliders){
+    for(let x=Math.floor(b.x/cellSize);x<=Math.floor((b.x+b.w)/cellSize);x++){
+      for(let z=Math.floor(b.z/cellSize);z<=Math.floor((b.z+b.d)/cellSize);z++){
+        const key=x+','+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(b);
+      }
+    }
+  }
+  return (x,z,reach=7)=>{
+    const result=new Set();
+    for(let i=Math.floor((x-reach)/cellSize);i<=Math.floor((x+reach)/cellSize);i++){
+      for(let j=Math.floor((z-reach)/cellSize);j<=Math.floor((z+reach)/cellSize);j++){
+        for(const b of cells.get(i+','+j)||[])result.add(b);
+      }
+    }
+    return [...result];
+  };
+}
+const nearbyBoxes=createCollisionIndex(boxes);
+
 const vertices=buildMesh(shapes);
 const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
 for(const [location,offset,size] of [[locations.position,0,3],[locations.normal,12,3],[locations.color,24,3],[locations.grid,36,1]]){if(location<0)continue;gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,gl.FLOAT,false,40,offset)}
@@ -416,7 +564,7 @@ document.addEventListener('keyup',e=>keys.delete(e.code));
 canvas.addEventListener('pointerdown',e=>{if(active&&dragMode){dragging=true;canvas.setPointerCapture(e.pointerId)}});
 canvas.addEventListener('pointerup',()=>dragging=false);canvas.addEventListener('pointercancel',()=>dragging=false);
 document.addEventListener('mousemove',e=>{if(!active||(!dragging&&document.pointerLockElement!==canvas))return;player.yaw-=e.movementX*.0022;player.pitch=Math.max(-1.52,Math.min(1.52,player.pitch-e.movementY*.0022))});
-function step(dt){Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});const input={x:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),z:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),crouch:keys.has('ControlLeft')||keys.has('ControlRight'),jump:jumpQueued};jumpQueued=false;stepOffset-=simulate(player,input,boxes,dt);if(player.y<-15||Math.abs(player.x)>65||Math.abs(player.z)>80)reset()}
+function step(dt){Object.assign(previousPose,{x:player.x,y:player.y,z:player.z});const input={x:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),z:Number(keys.has('KeyW'))-Number(keys.has('KeyS')),sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),crouch:keys.has('ControlLeft')||keys.has('ControlRight'),jump:jumpQueued};jumpQueued=false;stepOffset-=simulate(player,input,nearbyBoxes(player.x,player.z),dt);if(player.y<-15||player.x<bounds.minX-8||player.x>bounds.maxX+8||player.z<bounds.minZ-8||player.z>bounds.maxZ+8)reset()}
 function multiply(a,b){const out=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)out[c*4+r]+=a[k*4+r]*b[c*4+k];return out}
 function perspective(fov,aspect,near,far){const f=1/Math.tan(fov/2);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)/(near-far),-1,0,0,2*far*near/(near-far),0])}
 function camera(x,y,z,yaw,pitch,roll=0){
@@ -436,7 +584,7 @@ function render(elapsed){resize();const alpha=active?Math.min(1,accumulator/fixe
   eyeHeight+=(targetEye-eyeHeight)*(1-Math.exp(-18*elapsed));
   const eyeX=mix(previousPose.x,player.x),eyeZ=mix(previousPose.z,player.z),feet=mix(previousPose.y,player.y);
   let eyeY=feet+eyeHeight+stepOffset*alpha;
-  for(const b of boxes){if(eyeX>b.x-.10&&eyeX<b.x+b.w+.10&&eyeZ>b.z-.10&&eyeZ<b.z+b.d+.10&&b.y>feet+.5&&b.y<feet+1.85)eyeY=Math.min(eyeY,b.y-.10)}
+  for(const b of nearbyBoxes(eyeX,eyeZ,2)){if(eyeX>b.x-.10&&eyeX<b.x+b.w+.10&&eyeZ>b.z-.10&&eyeZ<b.z+b.d+.10&&b.y>feet+.5&&b.y<feet+1.85)eyeY=Math.min(eyeY,b.y-.10)}
   const eye=[eyeX,eyeY,eyeZ];const vp=multiply(perspective(Math.PI/2,canvas.width/canvas.height,.12,135),camera(...eye,player.yaw,player.pitch,cameraRoll));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniformMatrix4fv(locations.view,false,vp);gl.uniform3fv(locations.eye,eye);gl.drawArrays(gl.TRIANGLES,0,vertices.length/10)}
 let previous=performance.now(),lastHud=0;const fixed=1/120;
 function frame(now){const elapsed=Math.min(.1,(now-previous)/1000);previous=now;if(active){accumulator+=elapsed;while(accumulator>=fixed){step(fixed);accumulator-=fixed}if(now-lastHud>100){speedLabel.textContent=Math.hypot(player.vx,player.vz).toFixed(1);document.getElementById('hint').textContent=dragMode?'Drag to look / R Reset / Esc Pause':'R Reset / Esc Pause';lastHud=now}}render(elapsed);requestAnimationFrame(frame)}
