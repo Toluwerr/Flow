@@ -795,10 +795,10 @@ function bodyPose(p,s){
     legs.push({hip,knee,ankle,side});
     const shoulder=[side*.207,shoulderY-.025,shoulderZ];
     const pump=-stride*gait;
-    let elbow=[side*(.29+.025*s.sprint),shoulderY-.27+.045*pump,shoulderZ+.115+.11*pump];
-    let wrist=[side*(.235+.024*s.sprint),shoulderY-.29+.12*pump,shoulderZ+.405+.08*pump];
+    let elbow=[side*(.29+.025*s.sprint),shoulderY-.235+.055*pump,shoulderZ+.195+.09*pump];
+    let wrist=[side*(.255+.024*s.sprint),shoulderY-.175+.11*pump,shoulderZ+.465+.085*pump];
     const lookUp=avClamp(p.pitch,0,.6),lookDown=avClamp(-p.pitch,0,1.5);
-    wrist[1]+=.08*lookUp-.12*lookDown;
+    wrist[1]+=.13*lookUp-.14*lookDown;
     elbow[1]-=.045*lookDown;
     elbow=avMix(elbow,[side*.31,shoulderY-.12,shoulderZ+.22],reach);
     wrist=avMix(wrist,[side*.30,shoulderY+.03,shoulderZ+.51],reach);
