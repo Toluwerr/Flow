@@ -46,7 +46,7 @@ kbd{display:inline-grid;place-items:center;min-width:21px;min-height:23px;paddin
 <div id="hud" hidden><div id="crosshair"></div><div id="status">Training course</div><div id="speed"><span>0.0</span><small>m/s</small></div><div id="hint">R Reset / Esc Pause</div><div id="raceInfo" hidden></div></div>
 <div id="menu">
   <section id="panel" aria-labelledby="menuTitle">
-    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.6</span></div>
+    <div class="brand"><div class="wordmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 17 10 5h5L8 17H3Zm10 2 7-12h2l-7 12h-2Z" fill="currentColor"/></svg>Flow</div><span class="version">0.1.7</span></div>
     <h1 id="menuTitle">Training course</h1>
     <div id="modeSelect" aria-label="Game mode"><button id="parkMode" aria-pressed="true">Parkour</button><button id="driveMode" aria-pressed="false">Racing</button></div>
     <div class="controls" id="parkControls">
@@ -804,7 +804,7 @@ function bodyPose(p,s){
     const swingT=avClamp((cycle-stance)/(1-stance),0,1),ease=swingT*swingT*(3-2*swingT);
     const stride=cycle<stance?1-2*cycle/stance:-1+2*ease,lift=cycle<stance?0:Math.sin(Math.PI*swingT);
     const gait=s.gait*(1-slide)*(1-reach),swing=stride*(.25+.12*s.sprint)*gait;
-    const hip=[side*.105,pelvisY,hipZ];
+    const hip=[side*.105,pelvisY,hipZ-side*.025*Math.sin(s.phase)*s.gait];
     let ankle=[side*(.105+.045*crouch)+s.side*swing*.55,.105+lift*(.13+.07*s.sprint)*gait,-.045+swing*s.forward];
     ankle=avMix(ankle,[side*.16,.115,.69],slide);
     ankle=avMix(ankle,[side*.14,.20+.16*(side===1?1:0),.22+side*.07],air*(1-slide)*.75);
@@ -812,10 +812,14 @@ function bodyPose(p,s){
     const legDelta=avSub(ankle,hip),legLength=Math.hypot(...legDelta);if(legLength>.859)ankle=avAdd(hip,avScale(legDelta,.859/legLength));
     const knee=legKnee(hip,ankle,side);
     legs.push({hip,knee,ankle,side});
-    const shoulder=[side*.207,shoulderY-.025,shoulderZ];
-    const pump=-stride*gait;
-    let elbow=[side*(.255+.035*s.sprint),shoulderY-.30+.055*pump,shoulderZ+.035+.14*pump];
-    let wrist=[side*(.25+.025*s.sprint),shoulderY-.44+(.14+.08*s.sprint)*pump+.16*s.gait,shoulderZ+.22+.14*pump+.10*s.gait];
+    const shoulder=[side*.207,shoulderY-.025,shoulderZ+side*.032*Math.sin(s.phase)*s.gait];
+    const pump=-Math.cos(phase)*gait;
+    const upperAngle=.12+pump*(.38+.22*s.sprint),flex=.50+gait*(.42+.20*s.sprint);
+    let elbow=avAdd(shoulder,[side*(.045+.025*s.sprint),-.305*Math.cos(upperAngle),.305*Math.sin(upperAngle)]);
+    const foreAngle=upperAngle+flex;
+    let wrist=avAdd(elbow,[-side*(.022+.035*gait*(.5+.5*pump)),-.265*Math.cos(foreAngle),.265*Math.sin(foreAngle)]);
+    wrist[0]+=side*.018*Math.sin(phase)*gait;
+    wrist[1]+=.035*gait*Math.sin(phase);
     const lookUp=avClamp(p.pitch,0,.6),lookDown=avClamp(-p.pitch,0,1.5);
     wrist[1]+=.035*lookUp-.035*lookDown;
     elbow[1]-=.045*lookDown;
@@ -826,9 +830,9 @@ function bodyPose(p,s){
     const wallArm=wall*Math.max(0,side*s.wallSide);
     elbow=avMix(elbow,[side*.42,shoulderY-.13,shoulderZ+.10],wallArm);
     wrist=avMix(wrist,[side*.49,shoulderY-.02,shoulderZ+.27],wallArm);
-    const limit=(origin,target,max)=>{const d=avSub(target,origin),l=Math.hypot(...d);return l>max?avAdd(origin,avScale(d,max/l)):target};
-    elbow=limit(shoulder,elbow,.335);
-    wrist=limit(elbow,wrist,.285);
+    const length=(origin,target,size)=>avAdd(origin,avScale(avUnit(avSub(target,origin),[0,-1,0]),size));
+    elbow=length(shoulder,elbow,.305);
+    wrist=length(elbow,wrist,.265);
     arms.push({shoulder,elbow,wrist,side});
   }
   return {pelvis,chest,legs,arms};
@@ -878,8 +882,8 @@ function writeBodyMesh(p,s,origin,out=bodyVertices){
   for(const leg of pose.legs){
     const {hip,knee,ankle,side}=leg;
     const thighMid=avMix(hip,knee,.44),calfMid=avMix(knee,ankle,.45);
-    tube([[hip,.105,.106],[thighMid,.096,.102],[avMix(hip,knee,.74),.083,.086],[knee,.071,.076],[avMix(knee,ankle,.16),.074,.075],[calfMid,.078,.076],[avMix(knee,ankle,.82),.060,.057],[ankle,.047,.048]],18,m.pants,11);
-    const toePitch= -.18*s.gait*Math.max(0,Math.sin(s.phase+(side===1?Math.PI:0)))-.12*s.air;const foot=(y,z)=>[ankle[0],ankle[1]+y*Math.cos(toePitch)+z*Math.sin(toePitch),ankle[2]+z*Math.cos(toePitch)-y*Math.sin(toePitch)];
+    tube([[hip,.105,.106],[thighMid,.096,.102],[avMix(hip,knee,.74),.083,.086],[avMix(hip,knee,.91),.074,.079],[knee,.072,.076],[avMix(knee,ankle,.08),.070,.073],[avMix(knee,ankle,.22),.076,.075],[calfMid,.078,.076],[avMix(knee,ankle,.82),.060,.057],[ankle,.047,.048]],18,m.pants,11);
+    const toePitch= -.12*s.gait*Math.max(0,Math.sin(s.phase+(side===1?Math.PI:0)))-.12*s.air;const foot=(y,z)=>[ankle[0],ankle[1]+y*Math.cos(toePitch)+z*Math.sin(toePitch),ankle[2]+z*Math.cos(toePitch)-y*Math.sin(toePitch)];
     tube([[foot(-.075,-.075),.052,.027],[foot(-.075,-.025),.077,.029],[foot(-.075,.10),.083,.029],[foot(-.074,.19),.068,.027],[foot(-.072,.235),.025,.015]],16,m.sole,13);
     tube([[foot(-.022,-.076),.045,.040],[foot(-.005,-.03),.067,.066],[foot(.002,.04),.071,.062],[foot(-.018,.12),.080,.043],[foot(-.029,.20),.059,.030],[foot(-.036,.235),.020,.014]],16,m.shoe,11);
     for(let i=0;i<4;i++){
@@ -890,24 +894,26 @@ function writeBodyMesh(p,s,origin,out=bodyVertices){
   for(const arm of pose.arms){
     const {shoulder,elbow,wrist,side}=arm;
     const upper=avMix(shoulder,elbow,.42),lower=avMix(elbow,wrist,.50);
-    tube([[avMix(shoulder,pose.chest,.25),.075,.078],[shoulder,.091,.094],[upper,.078,.080],[avMix(shoulder,elbow,.77),.064,.068],[elbow,.056,.061],[avMix(elbow,wrist,.20),.059,.057],[lower,.054,.052],[avMix(elbow,wrist,.84),.044,.042],[wrist,.038,.037]],18,m.jacket,11);
+    tube([[avMix(shoulder,pose.chest,.25),.075,.078],[shoulder,.091,.094],[upper,.078,.080],[avMix(shoulder,elbow,.70),.067,.069],[avMix(shoulder,elbow,.87),.061,.065],[elbow,.058,.061],[avMix(elbow,wrist,.10),.056,.055],[avMix(elbow,wrist,.25),.059,.057],[lower,.054,.052],[avMix(elbow,wrist,.84),.044,.042],[wrist,.038,.037]],18,m.jacket,11);
     const direction=avUnit(avSub(wrist,elbow),[0,0,1]);
-    const across=avUnit(avSub([1,0,0],avScale(direction,direction[0])));
-    const palmUp=avUnit(avCross(direction,across));
+    const upright=avUnit(avSub([0,1,0],avScale(direction,direction[1])),[0,0,1]);
+    const flat=avUnit(avSub([1,0,0],avScale(direction,direction[0])),[0,0,1]);
+    const across=avUnit(avMix(upright,flat,s.reach*.85));
+    const inward=avScale(avUnit(avCross(direction,across)),side);
+    const palmUp=inward;
     const pt=(dist,lateral=0,bend=0)=>avAdd(wrist,avAdd(avScale(direction,dist),avAdd(avScale(across,lateral),avScale(palmUp,bend))));
     tube([[avMix(elbow,wrist,.86),.046,.044],[wrist,.043,.041]],14,m.cuff,11);
-    tube([[wrist,.032,.028],[pt(.036),.040,.024],[pt(.073),.044,.023],[pt(.104),.039,.020]],16,m.skin,12,across);
+    tube([[wrist,.030,.024],[pt(.021),.035,.024],[pt(.050),.041,.023],[pt(.079),.043,.021],[pt(.104),.037,.018]],20,m.skin,12,across);
     const spread=[-.028,-.009,.011,.030],lengths=[.067,.083,.079,.060];
     for(let f=0;f<4;f++){
-      const offset=spread[f]*side,L=lengths[f];
-      const curl=.036+.025*s.gait+.015*s.slide-.022*s.reach;
+      const offset=spread[f],L=lengths[f];
+      const curl=.027+.035*s.gait+.012*s.slide-.018*s.reach;
       const root=pt(.091,offset),knuckle=pt(.113,offset*1.10,-.003);
-      const middle=pt(.104+L*.48,offset*1.06,-curl*.52),tip=pt(.104+L*.73,offset*1.08,-curl);
-      tube([[root,.011,.011],[knuckle,.010,.010],[middle,.009,.009],[tip,.006,.006]],8,m.skin,12,across);
+      const middle=pt(.104+L*.48,offset*1.03,curl*.52),tip=pt(.104+L*.66,offset*1.04,curl);
+      tube([[root,.011,.010],[knuckle,.011,.010],[avMix(knuckle,middle,.5),.010,.009],[middle,.009,.008],[avMix(middle,tip,.65),.008,.007],[tip,.005,.005]],10,m.skin,12,across);
     }
-    const thumbSide=-side;
-    const thumb=pt(.039,thumbSide*.030),joint=pt(.059,thumbSide*.054,-.009),tip=pt(.095,thumbSide*.047,-.021);
-    tube([[thumb,.015,.013],[joint,.013,.012],[tip,.009,.008]],10,m.palm,12,across);
+    const thumb=pt(.039,.030),joint=pt(.059,.048,.009),tip=pt(.095,.042,.024);
+    tube([[thumb,.015,.013],[avMix(thumb,joint,.55),.014,.012],[joint,.012,.011],[avMix(joint,tip,.6),.011,.010],[tip,.007,.006]],12,m.palm,12,across);
   }
   return {count:used/10,used,pose};
 }
